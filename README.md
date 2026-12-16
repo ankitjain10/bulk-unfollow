@@ -12,8 +12,8 @@ You import the data archive X gives you, the extension sorts every account you f
 **Demo:** [`docs/demo.mp4`](docs/demo.mp4), 43 seconds, made-up accounts
 **How it was made:** [`docs/CASE_STUDY.md`](docs/CASE_STUDY.md): the problem, the requirements, and how the idea was turned into a working tool by directing an AI coding assistant
 
-> [!WARNING]
-> Automating actions on X may break X's rules on automation, and X can temporarily limit or lock accounts that unfollow quickly. The extension goes slowly and pauses by itself when pages stop loading, but use it at your own risk, start with a practice run, and spread large clean-ups over several days. This project is not affiliated with X Corp. or Meta.
+> [!CAUTION]
+> **Read the [disclaimer, terms and risks](DISCLAIMER.md) before use.** Bulk Unfollow is an independent project, **not affiliated with or endorsed by X Corp. or Meta**. X and Instagram restrict automated activity, including bulk unfollowing, and may limit, lock or suspend accounts that use tools like this. You use it at your own risk and are responsible for complying with each platform's terms. Start with a practice run and go slowly. Provided "as is", without warranty (MIT License). This is not legal advice.
 
 ## Goal
 
@@ -58,7 +58,8 @@ Cut a following list of about 900 accounts down to the people and topics that ma
 
 | Path | What it is |
 |---|---|
-| [`extension/`](extension) | The Chrome extension (Manifest V3). Load this folder in Chrome. |
+| [`DISCLAIMER.md`](DISCLAIMER.md) | Terms of use, platform rules, risks, privacy and liability. Read before use. |
+| [`extension/`](extension) | The Chrome extension (Manifest V3). Load this folder in Chrome. It asks you to accept these terms once before first use. |
 | [`docs/index.html`](docs/index.html) | The interactive guide, for GitHub Pages |
 | [`docs/CASE_STUDY.md`](docs/CASE_STUDY.md) | Background, requirements, prompting approach, decisions |
 | [`docs/demo.mp4`](docs/demo.mp4) | Screen recording of the side panel with sample data |
@@ -128,4 +129,4 @@ Keyword rules are simple and will misfile some accounts. That is why the Review 
 Idea, requirements, design direction and testing: [@ankitjain10](https://github.com/ankitjain10).
 Code, design system and documentation written with [Claude Code](https://claude.com/claude-code) (Anthropic's Claude Opus) under that direction. See the [case study](docs/CASE_STUDY.md).
 
-Licensed under the MIT License, see [LICENSE](LICENSE).
+Licensed under the MIT License, see [LICENSE](LICENSE). X, Twitter, Instagram and Meta are trademarks of their respective owners; see [DISCLAIMER.md](DISCLAIMER.md).

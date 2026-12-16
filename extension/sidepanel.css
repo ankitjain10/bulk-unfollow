@@ -130,6 +130,7 @@ details.lists summary { min-height: 44px; display: flex; align-items: center; fo
 .stat { background: var(--surface); border-radius: 12px; padding: 12px; display: grid } .stat span { color: var(--muted) }
 .bycat { display: grid } .bycat div { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border-soft) }
 .saved { display: flex; gap: 10px; align-items: center; color: var(--ok); font-weight: 700; overflow-wrap: anywhere }
+.terms { margin: 0; padding-left: 20px; display: grid; gap: 8px }
 .drop { border: 2px dashed var(--border); border-radius: 14px; padding: 18px; display: grid; gap: 10px; text-align: center }
 .toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 14px; border-radius: 22px; display: flex; gap: 12px; align-items: center; box-shadow: 0 8px 24px var(--shadow); z-index: 20; max-width: calc(100% - 32px) }
 .toast button { min-height: 44px; border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; cursor: pointer }

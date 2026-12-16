@@ -171,6 +171,7 @@ function render() {
   const active = document.activeElement && document.activeElement.id;
   const caret = active === 'q' ? document.activeElement.selectionStart : null;
   renderHead();
+  if (ui.legalAck !== LEGAL_VERSION) { $('tabs').hidden = true; $('app').innerHTML = legalView(); wire(); return; }
   const connected = !!table && !importing;
   $('tabs').hidden = !connected;
   if (connected) renderTabs();
@@ -206,6 +207,25 @@ function renderTabs() {
     <button role="tab" aria-selected="${sel('queue')}" data-view="queue">Queue${Q.items.length ? ` <b>${Q.items.length}</b>` : ''}</button>`;
 }
 
+// ---------- Before you start (shown once, must be accepted) ----------
+const LEGAL_VERSION = '1';
+const TERMS_URL = 'https://github.com/ankitjain10/bulk-unfollow/blob/main/DISCLAIMER.md';
+function legalView() {
+  return `<div class="pb" data-body="legal">
+    <p><b>Before you start</b></p>
+    <div class="status warn"><span class="grow"><b>Using this tool can put your account at risk.</b> X and Instagram restrict automated activity, including bulk unfollowing. They may limit, lock or suspend accounts that use tools like this.</span></div>
+    <ul class="terms">
+      <li>Bulk Unfollow is an independent, open-source tool. It is <b>not made by, affiliated with or endorsed by X Corp. or Meta</b>.</li>
+      <li>It presses Unfollow for you in your own browser. <b>You are responsible</b> for whether that follows each platform's rules, and for any action they take.</li>
+      <li>Start with a practice run, go slowly, and stop if you see a warning or "Try again later".</li>
+      <li>Your data stays on this computer. There is no server, and nothing is sent to the authors or to any AI service.</li>
+      <li>Provided "as is", without warranty, under the MIT License.</li>
+    </ul>
+    <p><a class="link" href="${TERMS_URL}" target="_blank" rel="noopener">Read the full terms and risks</a></p></div>
+    <div class="tray"><label class="check"><input type="checkbox" id="legal-ok"> I understand and accept these risks</label>
+      <button class="btn primary block" id="b-legal" disabled>Continue</button></div>`;
+}
+
 // ---------- Get started / import ----------
 function startView() {
   const P = PLATFORMS[ui.platform];
@@ -232,7 +252,8 @@ function startView() {
       <button class="btn ${re ? 'secondary' : 'primary'} block" id="b-zip">Choose archive .zip</button>
       <button class="btn secondary block" id="b-folder">Choose unzipped folder</button></div>
     <button class="btn neutral block" id="b-opencsv">Open a list I saved before</button>
-    <p class="note">No archive yet? On x.com open <b>Settings → Your account → Download an archive</b>. X emails you, usually within a day.</p></div>`;
+    <p class="note">No archive yet? On x.com open <b>Settings → Your account → Download an archive</b>. X emails you, usually within a day.</p>
+    <p class="note">Independent tool, not affiliated with X or Meta. Automated unfollowing can put your account at risk. <a class="link" href="${TERMS_URL}" target="_blank" rel="noopener">Terms and risks</a></p></div>`;
 }
 async function startImport(kind) {
   try {
@@ -520,6 +541,9 @@ function wire() {
     if (e.key === 'Escape') { const k = openMenu; openMenu = null; render(); $('b-' + k).focus(); }
   }));
   all('[data-view]', (b) => { ui.view = b.dataset.view; openMenu = null; saveUi(); render(); });
+  // before you start
+  const lok = $('legal-ok'); if (lok) lok.onchange = () => { $('b-legal').disabled = !lok.checked; };
+  on('b-legal', () => { if (!$('legal-ok').checked) return; ui.legalAck = LEGAL_VERSION; ui.legalAckAt = new Date().toISOString(); saveUi(); render(); });
   // start / import
   on('b-zip', () => startImport('zip')); on('b-folder', () => startImport('folder')); on('b-opencsv', openCsv);
   on('b-reconnect', async () => { try { await handle.requestPermission({ mode: 'readwrite' }); } catch {} load(); });
