@@ -212,13 +212,25 @@ const STEPS = [
     </ol>
     <p class="muted">When you get a newer version, replace the folder and press ↻ on the extension card. Don't remove and re-add it: that deletes your saved lists and progress.</p>`,
     data: 'The extension has no server. It works only with x.com and the files you pick.' },
-  { t: 'Download your X archive', where: ['browser'], time: 'About a day of waiting',
-    body: `<ol>
-      <li>On x.com open <b>More → Settings and privacy → Your account → Download an archive of your data</b>.</li>
-      <li>Confirm your password and the code X sends you, then press <b>Request archive</b>.</li>
-      <li>X emails you when it is ready, usually within 24 hours. Download the <code>.zip</code>. You don't need to unzip it.</li>
-    </ol>`,
-    data: 'The archive holds your posts, DMs, email and phone number. It stays on your computer; the extension reads it there.' },
+  { t: 'Download your data archive', where: ['browser'], time: 'Hours to a few days of waiting',
+    body: `<h3 style="margin:4px 0 0">X (Twitter)</h3>
+    <ol>
+      <li>On x.com (desktop), open <b>More</b> in the left menu → <b>Settings and privacy</b> → <b>Your account</b> → <b>Download an archive of your data</b>.</li>
+      <li>Enter your password, then the code X sends to your email or phone.</li>
+      <li>Press <b>Request archive</b>. X emails you when it is ready; this can take a few days.</li>
+      <li>Open the email in the same browser where you are logged in to X and press <b>Download</b>. Keep the <code>.zip</code>; you don't need to unzip it.</li>
+    </ol>
+    <p class="muted">In the X app: profile picture → <b>Settings and privacy</b> → <b>Your account</b> → <b>Download an archive of your data</b>.</p>
+    <h3 style="margin:8px 0 0">Instagram <span class="badge b-browser" style="vertical-align:2px">support coming next</span></h3>
+    <ol>
+      <li>In Instagram open <b>Settings</b> → <b>Accounts Center</b> → <b>Your information and permissions</b> → <b>Export your information</b> (older menus call it <b>Download your information</b>).</li>
+      <li>Press <b>Create export</b>, choose your Instagram profile, then <b>Export to device</b>.</li>
+      <li>Under what to include, choose only the specific types you need: <b>Followers and following</b>. Add <b>Messages</b> if you want people you message to be kept automatically.</li>
+      <li>Set <b>Date range: All time</b> and <b>Format: JSON</b> (not HTML), then <b>Start export</b>.</li>
+      <li>Instagram notifies you when it is ready. Download it from <b>Export your information → Available downloads</b> within 4 days.</li>
+    </ol>
+    <p class="muted">Menu names change from time to time; if a label differs, look for the closest match. Request both archives now: they take time to arrive.</p>`,
+    data: 'Both archives hold your posts, messages, email and phone number. They stay on your computer; the extension reads them there.' },
   { t: 'Import the archive', where: ['local'], time: 'A few seconds',
     body: `<ol>
       <li>Click the extension icon. The side panel opens on <b>Let's find who you follow</b>.</li>
