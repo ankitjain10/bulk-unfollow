@@ -125,7 +125,7 @@
 <div class="wrap">
   <header class="intro">
     <h1>Bulk Unfollow Guide</h1>
-    <p class="muted">How to clean up the accounts you follow on X with the Bulk Unfollow extension, from installing it to the last unfollow. Everything runs in Chrome on your own computer: no AI service, no Python, no account to sign up for. Each step says where it runs and what happens to your data.</p>
+    <p class="muted">How to clean up the accounts you follow on X and Instagram with the Bulk Unfollow extension, from installing it to the last unfollow. Everything runs in Chrome on your own computer: no AI service, no Python, no account to sign up for. Each step says where it runs and what happens to your data.</p>
     <div class="legend" aria-label="Where each step runs">
       <span class="badge b-local">Inside the extension, on your computer</span>
       <span class="badge b-browser">In your browser, on x.com</span>
@@ -169,7 +169,7 @@
 
   <section aria-labelledby="ai">
     <h2 id="ai">Where your data goes</h2>
-    <p class="muted" style="max-width:70ch">The extension has no server and calls no AI. It reads your files inside Chrome and talks only to x.com, as you, to open profiles and unfollow.</p>
+    <p class="muted" style="max-width:70ch">The extension has no server and calls no AI. It reads your files inside Chrome and talks only to x.com and instagram.com, as you, to open profiles and unfollow.</p>
     <div class="tablebox">
       <table>
         <thead><tr><th>Step</th><th>Runs</th><th>Reads</th><th>Leaves your computer</th></tr></thead>
@@ -222,7 +222,7 @@ const STEPS = [
       <li>Open the email in the same browser where you are logged in to X and press <b>Download</b>. Keep the <code>.zip</code>; you don't need to unzip it.</li>
     </ol>
     <p class="muted">In the X app: profile picture → <b>Settings and privacy</b> → <b>Your account</b> → <b>Download an archive of your data</b>.</p>
-    <h3 style="margin:8px 0 0">Instagram <span class="badge b-browser" style="vertical-align:2px">support coming next</span></h3>
+    <h3 style="margin:8px 0 0">Instagram <span class="badge b-browser" style="vertical-align:2px">beta</span></h3>
     <ol>
       <li>In Instagram open <b>Settings</b> → <b>Accounts Center</b> → <b>Your information and permissions</b> → <b>Export your information</b> (older menus call it <b>Download your information</b>).</li>
       <li>Press <b>Create export</b>, choose your Instagram profile, then <b>Export to device</b>.</li>
@@ -275,7 +275,7 @@ const STEPS = [
       <li>Only one tab ever unfollows, however many x.com tabs you open.</li>
     </ol>
     <div class="note">X limits how fast accounts can unfollow. If the queue pauses itself, nothing restarts on its own: come back after 15 minutes or tomorrow and press Resume.</div>`,
-    data: 'The unfollow clicks happen on x.com in your own browser session.' },
+    data: 'The unfollow clicks happen on x.com or instagram.com in your own browser session. Instagram waits 20 to 40 seconds between unfollows and pauses as soon as it says "Try again later".' },
   { t: 'Read the report', where: ['local'], time: '5 minutes',
     body: `<ul>
       <li>When the queue finishes, the Queue tab shows the report: unfollowed, already not following, could not open, a count per category and the time taken.</li>

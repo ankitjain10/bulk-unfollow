@@ -11,7 +11,23 @@ const norm = (v) => (v || '').trim().toLowerCase();
 const send = (msg) => chrome.runtime.sendMessage(msg);
 const fmtN = (n) => { n = +n || 0; return n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(n); };
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-const PLATFORMS = { x: { name: 'X', file: 'x_following.csv', ready: true }, ig: { name: 'Instagram', file: 'instagram_following.csv', ready: false } };
+const PLATFORMS = {
+  x: { name: 'X', file: 'x_following.csv', ready: true, unit: 'archive', idbKey: 'csv', reportTag: 'x',
+    cols: () => CSV_COLS, archiveCols: ['follows_you', 'muted', 'blocked', 'replies', 'mentions', 'retweets', 'dm_messages', 'total_interactions', 'last_interaction', 'following_order'],
+    href: (r) => (r.username ? `https://x.com/${encodeURIComponent(r.username)}` : `https://x.com/i/user/${encodeURIComponent(r.account_id)}`),
+    avatarRe: /^https:\/\/pbs\.twimg\.com\//,
+    steps: 'No archive yet? On x.com open <b>Settings → Your account → Download an archive</b>. X emails you, usually within a day.',
+    zip: (f) => zipSource(f), folder: (d) => folderSource(d), build: (src, p) => buildRows(src, p),
+    talk: 'you have talked to', muted: 'you muted or blocked' },
+  ig: { name: 'Instagram', file: 'instagram_following.csv', ready: true, unit: 'data download', idbKey: 'csv-ig', reportTag: 'instagram',
+    cols: () => IG_COLS, archiveCols: ['follows_you', 'close_friend', 'muted', 'blocked', 'liked_posts', 'comments', 'total_interactions', 'last_interaction', 'followed_since', 'following_order'],
+    href: (r) => `https://www.instagram.com/${encodeURIComponent(r.username || r.account_id)}/`,
+    avatarRe: /^https:\/\/([a-z0-9-]+\.)*(cdninstagram\.com|fbcdn\.net)\//,
+    steps: 'No download yet? In Instagram open <b>Settings → Accounts Center → Your information and permissions → Export your information</b>, choose <b>Followers and following</b>, format <b>JSON</b>. Instagram notifies you when it is ready.',
+    zip: (f) => igZipSource(f), folder: (d) => igFolderSource(d), build: (src, p) => buildInstagramRows(src, p),
+    talk: 'you liked or commented on', muted: 'you restricted or blocked' },
+};
+const PL = () => PLATFORMS[ui.platform] || PLATFORMS.x;
 const SORTS = [['followers', 'Most followers'], ['fewest', 'Fewest followers'], ['az', 'Name A to Z'], ['za', 'Name Z to A']];
 const SVG = {
   unf: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-7 7-7s7 3 7 7"/><path d="M16 11h6"/></svg>',
@@ -129,7 +145,7 @@ async function flush() {
   flushing = true;
   try {
     const { xbuResults = {} } = await chrome.storage.local.get('xbuResults');
-    const ids = Object.keys(xbuResults);
+    const ids = Object.keys(xbuResults).filter((id) => (xbuResults[id].platform || 'x') === ui.platform);   // other platform: wait until its list is open
     if (ids.length) {
       await updateCSV(Object.fromEntries(ids.map((id) => [id, xbuResults[id].change])));
       await send({ type: 'ack', entries: ids.map((id) => [id, xbuResults[id].seq]) });
@@ -143,7 +159,7 @@ async function load() {
   ui = { ...ui, ...(s.xbuUi || {}) }; ui.p ||= {};
   Q = { ...Q, ...(s.xbuQ || {}) }; DONE = s.xbuDone || [];
   applyPrefs();
-  handle = await idbGet('csv');
+  handle = await idbGet(PL().idbKey);
   table = null; needPerm = false;
   if (handle) {
     if (await perm(handle)) {
@@ -228,14 +244,14 @@ function legalView() {
 
 // ---------- Get started / import ----------
 function startView() {
-  const P = PLATFORMS[ui.platform];
-  if (importing && importing.phase === 'reading') return `<div class="pb" data-body="start"><div class="status" role="status"><span class="grow"><b>Reading your archive…</b><br>${esc(importing.msg)}</span></div></div>`;
+  const P = PL();
+  if (importing && importing.phase === 'reading') return `<div class="pb" data-body="start"><div class="status" role="status"><span class="grow"><b>Reading your ${esc(PL().name)} ${esc(PL().unit)}…</b><br>${esc(importing.msg)}</span></div></div>`;
   if (importing && importing.phase === 'ready') {
     const c = importing.counts;
     return `<div class="pb" data-body="start">
       <p><b>Found ${c.total} accounts you follow</b></p>
-      <div class="stats"><div class="stat"><b>${c.mutual}</b><span>follow you back</span></div><div class="stat"><b>${c.talk}</b><span>you have talked to</span></div>
-        <div class="stat"><b>${c.muted}</b><span>you muted or blocked</span></div><div class="stat"><b>${c.named}</b><span>with a name already</span></div></div>
+      <div class="stats"><div class="stat"><b>${c.mutual}</b><span>follow you back</span></div><div class="stat"><b>${c.talk}</b><span>${PL().talk}</span></div>
+        <div class="stat"><b>${c.muted}</b><span>${PL().muted}</span></div><div class="stat"><b>${c.named}</b><span>with a name already</span></div></div>
       <p class="note">From <b>${esc(importing.name)}</b>. Read on this computer; nothing was uploaded.</p></div>
       <div class="tray">${table
         ? `<button class="btn primary block" id="b-merge">Update my current list</button><p class="note">Keeps your choices and adds anyone new. Accounts you no longer follow are marked "not following".</p>
@@ -246,51 +262,50 @@ function startView() {
   const re = needPerm && handle ? `<button class="btn primary block" id="b-reconnect">Reconnect ${esc(handle.name)}</button><p class="note">Chrome asks once per session before the extension may edit your list.</p>` : '';
   return `<div class="pb" data-body="start">
     <p><b>Let's find who you follow</b></p>
-    <p class="note">Bulk Unfollow reads your ${P.name} archive on this computer. Nothing is uploaded.</p>
+    <p class="note">Bulk Unfollow reads your ${P.name} ${P.unit} on this computer. Nothing is uploaded.</p>
     ${re}
-    <div class="drop"><b>Your ${P.name} archive</b>
-      <button class="btn ${re ? 'secondary' : 'primary'} block" id="b-zip">Choose archive .zip</button>
+    <div class="drop"><b>Your ${P.name} ${P.unit}</b>
+      <button class="btn ${re ? 'secondary' : 'primary'} block" id="b-zip">Choose ${P.unit === 'archive' ? 'archive' : 'download'} .zip</button>
       <button class="btn secondary block" id="b-folder">Choose unzipped folder</button></div>
     <button class="btn neutral block" id="b-opencsv">Open a list I saved before</button>
-    <p class="note">No archive yet? On x.com open <b>Settings → Your account → Download an archive</b>. X emails you, usually within a day.</p>
+    <p class="note">${P.steps}</p>
     <p class="note">Independent tool, not affiliated with X or Meta. Automated unfollowing can put your account at risk. <a class="link" href="${TERMS_URL}" target="_blank" rel="noopener">Terms and risks</a></p></div>`;
 }
 async function startImport(kind) {
   try {
     let src, name;
     if (kind === 'zip') {
-      const [fh] = await window.showOpenFilePicker({ types: [{ description: 'X archive', accept: { 'application/zip': ['.zip'] } }] });
+      const [fh] = await window.showOpenFilePicker({ types: [{ description: `${PL().name} ${PL().unit}`, accept: { 'application/zip': ['.zip'] } }] });
       const file = await fh.getFile(); name = file.name;
       importing = { phase: 'reading', msg: 'Opening the zip…' }; render();
-      src = await zipSource(file);
+      src = await PL().zip(file);
     } else {
       const dir = await window.showDirectoryPicker(); name = dir.name;
       importing = { phase: 'reading', msg: 'Opening the folder…' }; render();
-      src = await folderSource(dir);
+      src = await PL().folder(dir);
     }
-    const newRows = await buildRows(src, (m) => { importing.msg = m; render(); });
+    const newRows = await PL().build(src, (m) => { importing.msg = m; render(); });
     importing = { phase: 'ready', rows: newRows, name, counts: {
       total: newRows.length, mutual: newRows.filter((r) => r.follows_you === 'yes').length,
       talk: newRows.filter((r) => +r.total_interactions > 0).length, muted: newRows.filter((r) => r.muted === 'yes' || r.blocked === 'yes').length,
-      named: newRows.filter((r) => r.username).length } };
+      named: newRows.filter((r) => r.display_name).length } };
     render();
-  } catch (e) { importing = null; render(); if (e.name !== 'AbortError') toast('Could not read the archive: ' + e.message); }
+  } catch (e) { importing = null; render(); if (e.name !== 'AbortError') toast(`Could not read the ${PL().unit}: ` + e.message); }
 }
 async function saveNew() {
   try {
     const h = await window.showSaveFilePicker({ suggestedName: PLATFORMS[ui.platform].file, types: [{ description: 'CSV', accept: { 'text/csv': ['.csv'] } }] });
-    const w = await h.createWritable(); await w.write(rowsToCSV(importing.rows)); await w.close();
-    await idbPut('csv', h); handle = h; importing = null; needPerm = false;
+    const w = await h.createWritable(); await w.write(rowsToCSV(importing.rows, PL().cols())); await w.close();
+    await idbPut(PL().idbKey, h); handle = h; importing = null; needPerm = false;
     setTable(await readTable(h)); ui.view = 'pick'; saveUi(); render();
     toast(`Saved ${rows.length} accounts to ${h.name}`);
   } catch (e) { if (e.name !== 'AbortError') toast('Could not save: ' + e.message); }
 }
 // Merge a fresh archive into the connected list: keep every decision and enrichment, refresh archive columns.
-const ARCHIVE_COLS = ['follows_you', 'muted', 'blocked', 'replies', 'mentions', 'retweets', 'dm_messages', 'total_interactions', 'last_interaction', 'following_order'];
 async function mergeInto() {
   try {
     const t = await readTable(handle);
-    const cols = [...t.cols]; for (const c of CSV_COLS) if (!cols.includes(c)) cols.push(c);
+    const cols = [...t.cols]; for (const c of PL().cols()) if (!cols.includes(c)) cols.push(c);
     const old = Object.fromEntries(rowsOf(t).map((r) => [r.account_id, r]));
     const seen = new Set(), out = [];
     let added = 0, stopped = 0;
@@ -298,7 +313,7 @@ async function mergeInto() {
       seen.add(n.account_id);
       const o = old[n.account_id];
       if (!o) { out.push(n); added++; continue; }
-      const m = { ...o }; for (const c of ARCHIVE_COLS) m[c] = n[c];
+      const m = { ...o }; for (const c of PL().archiveCols) m[c] = n[c];
       if (!m.username && n.username) { m.username = n.username; m.display_name = m.display_name || n.display_name; m.profile_url = n.profile_url; }
       if (norm(m.status) === 'not following') m.status = 'following';
       out.push(m);
@@ -313,7 +328,7 @@ async function openCsv() {
   try {
     const [h] = await window.showOpenFilePicker({ types: [{ description: 'CSV', accept: { 'text/csv': ['.csv'] } }] });
     await h.requestPermission({ mode: 'readwrite' });
-    setTable(await readTable(h)); await idbPut('csv', h); handle = h; needPerm = false; await flush(); render();
+    setTable(await readTable(h)); await idbPut(PL().idbKey, h); handle = h; needPerm = false; await flush(); render();
   } catch (e) { if (e.name !== 'AbortError') toast(e.message); }
 }
 
@@ -327,7 +342,7 @@ function pickView() {
   const edit = ps.lists.find((l) => l.id === editing);
   let h = `<div class="pb" data-body="pick">`;
   if (edit) h += `<div class="editing" role="status"><span>Editing <b>${esc(edit.name)}</b>: change your picks, then save.</span><button class="btn neutral" id="b-editcancel">Cancel</button><button class="btn primary" id="b-editsave">Save changes</button></div>`;
-  h += `<div class="status" role="status"><span class="grow"><b>${alwaysKept}</b> accounts are always kept: people you interact with and small personal accounts.${keptByYou ? ` <b>${keptByYou}</b> more you chose to keep.` : ''}</span></div>`;
+  h += `<div class="status" role="status"><span class="grow"><b>${alwaysKept}</b> accounts are always kept: ${ui.platform === 'ig' ? 'close friends, accounts whose posts you often like or comment on,' : 'people you interact with'} and small personal accounts.${keptByYou ? ` <b>${keptByYou}</b> more you chose to keep.` : ''}</span></div>`;
   if (notEnriched) h += `<div class="status warn"><span class="grow"><b>${notEnriched}</b> accounts have no name or bio yet, so most are in Unsorted.</span><button class="btn secondary" id="b-enrich">Look them up</button></div>`;
   h += listsBox();
   for (const [g, desc, cats] of TAXONOMY) {
@@ -395,9 +410,9 @@ function reviewView() {
   if (!list.length) h += `<div class="empty"><p>No account matches "${esc(q)}".</p></div>`;
   for (const r of list) {
     const k = keptSet.has(r.account_id), name = r.display_name || (r.username ? '@' + r.username : 'Account ' + r.account_id);
-    const av = /^https:\/\/pbs\.twimg\.com\//.test(r.avatar_url) ? `<img class="av" src="${esc(r.avatar_url)}" alt="">` : `<span class="av" aria-hidden="true">${esc((name.replace(/^@/, '')[0] || '?').toUpperCase())}</span>`;
-    const href = r.username ? `https://x.com/${encodeURIComponent(r.username)}` : `https://x.com/i/user/${encodeURIComponent(r.account_id)}`;
-    const sub = [r.username && '@' + r.username, r.followers_count && fmtN(r.followers_count) + ' followers', q && CAT[r.account_id].cat].filter(Boolean).join(' · ');
+    const av = PL().avatarRe.test(r.avatar_url || '') ? `<img class="av" src="${esc(r.avatar_url)}" alt="">` : `<span class="av" aria-hidden="true">${esc((name.replace(/^@/, '')[0] || '?').toUpperCase())}</span>`;
+    const href = PL().href(r);
+    const sub = [r.display_name && r.username && '@' + r.username, r.followers_count && fmtN(r.followers_count) + ' followers', r.followed_since && 'followed since ' + r.followed_since.slice(0, 4), q && CAT[r.account_id].cat].filter(Boolean).join(' · ');
     h += `<div class="acct ${k ? 'kept' : ''}">${av}<span class="who"><b><a href="${href}" target="_blank" rel="noopener">${esc(name)}</a> ${r.verified === 'yes' ? SVG.vf : ''}</b><span>${esc(sub)}</span></span>
       <button class="tog ${k ? 'keep' : 'unf'}" data-keep="${esc(r.account_id)}" aria-pressed="${k}" aria-label="Keep ${esc(r.username ? '@' + r.username : name)}" title="${k ? 'Kept. Tap to unfollow instead' : 'Will unfollow. Tap to keep'}">${k ? SVG.keep : SVG.unf}</button></div>`;
   }
@@ -416,7 +431,7 @@ async function queueShown() {
     if (Object.keys(ch).length) await updateCSV(ch);
   } catch (e) { toast('Could not save to your list: ' + e.message); return; }
   ps.kept = ps.kept.filter((id) => !keep.some((r) => r.account_id === id)); saveUi();
-  if (add.length) await send({ type: 'enqueue', items: add.map((r) => ({ id: r.account_id, u: r.username, cat: CAT[r.account_id].cat, mode: 'unfollow', dry: ui.dry })) });
+  if (add.length) await send({ type: 'enqueue', items: add.map((r) => ({ id: r.account_id, u: r.username, cat: CAT[r.account_id].cat, mode: 'unfollow', dry: ui.dry, platform: ui.platform })) });
   search = '';
   toast(add.length ? `${plural(add.length, 'account', 'accounts')} added to the queue${keep.length ? `, ${keep.length} kept` : ''}` : `${plural(keep.length, 'account', 'accounts')} kept`);
   render();
@@ -447,7 +462,7 @@ function queueView() {
     const r = byId[x.id] || { username: x.u, account_id: x.id };
     const name = r.display_name || (r.username ? '@' + r.username : 'Account ' + x.id);
     const now = i === 0 && Q.running && !Q.idle;
-    h += `<div class="q"><span class="who"><b>${esc(name)}</b><span>${esc(x.mode === 'enrich' ? 'look up' : x.cat)}${x.dry ? ' · practice' : ''}</span></span>
+    h += `<div class="q"><span class="who"><b>${esc(name)}</b><span>${esc(x.mode === 'enrich' ? 'look up' : x.cat)}${x.dry ? ' · practice' : ''}${(x.platform || 'x') !== ui.platform ? ' · ' + PLATFORMS[x.platform || 'x'].name : ''}</span></span>
       ${now ? '<span class="res-wait">Working…</span>' : `<span class="res-wait">Waiting</span><button class="iconbtn" data-qrm="${esc(x.id)}" aria-label="Remove ${esc(name)} from the queue">✕</button>`}</div>`;
   });
   if (Q.items.length > 200) h += `<p class="note" style="padding:10px 0">… and ${Q.items.length - 200} more</p>`;
@@ -509,7 +524,7 @@ async function saveReport(pickFolder) {
 }
 async function writeReport(dir) {
   const d = new Date(Q.finishedAt || Date.now()), pad = (n) => String(n).padStart(2, '0');
-  const file = `unfollow-report-${ui.platform}-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.csv`;
+  const file = `unfollow-report-${PL().reportTag}-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.csv`;
   const fh = await dir.getFileHandle(file, { create: true }); const w = await fh.createWritable(); await w.write(reportCSV()); await w.close();
   ui.savedReports = [...(ui.savedReports || []).filter((x) => x.runId !== Q.reportRunId), { runId: Q.reportRunId, dir: dir.name, file }].slice(-50); saveUi();
   // accounts that failed stay followed: undo their "queued" mark
@@ -531,7 +546,7 @@ function wire() {
   // header and tabs
   all('[data-open]', (b, ev) => { ev.stopPropagation(); openMenu = openMenu === b.dataset.open ? null : b.dataset.open; render();
     if (openMenu) { const m = $('b-' + openMenu).nextElementSibling; (m.querySelector('[aria-checked="true"]') || m.querySelector('.opt:not(:disabled)')).focus(); } });
-  all('[data-plat]', (b) => { ui.platform = b.dataset.plat; openMenu = null; saveUi(); render(); });
+  all('[data-plat]', (b) => { if (ui.platform === b.dataset.plat) { openMenu = null; render(); return; } ui.platform = b.dataset.plat; openMenu = null; importing = null; history = []; search = ''; editing = null; saveUi(); load(); });
   on('b-size', () => { ui.size = { 16: '18', 18: '20', 20: '16' }[ui.size]; saveUi(); applyPrefs(); render(); });
   on('b-theme', () => { ui.theme = { auto: 'light', light: 'dark', dark: 'auto' }[ui.theme]; saveUi(); applyPrefs(); render(); });
   document.querySelectorAll('.menu').forEach((m) => (m.onkeydown = (e) => {
@@ -557,7 +572,7 @@ function wire() {
   on('b-undo', () => { const prev = history.pop(); if (prev) { PS().picks = prev; saveUi(); render(); } });
   on('b-toreview', () => { ui.view = 'review'; search = ''; lastScroll.review = 0; saveUi(); render(); });
   on('b-enrich', () => { const qs = queued(); const ids = rows.filter((r) => !r.enriched_at && !gone(r) && norm(r.action) !== 'withheld' && !qs.has(r.account_id));
-    send({ type: 'enqueue', items: ids.map((r) => ({ id: r.account_id, u: r.username, cat: 'look up', mode: 'enrich' })) }); toast(`Looking up ${ids.length} profiles. See the Queue tab.`); });
+    send({ type: 'enqueue', items: ids.map((r) => ({ id: r.account_id, u: r.username, cat: 'look up', mode: 'enrich', platform: ui.platform })) }); toast(`Looking up ${ids.length} profiles. See the Queue tab.`); });
   on('b-savelist', () => { naming = 'new'; render(); setTimeout(() => $('nm') && $('nm').focus(), 0); });
   on('b-namecancel', () => { naming = null; render(); });
   all('[data-nameok]', (b) => { const v = ($('nm').value || '').trim(); if (!v) { $('nm').focus(); return; }
@@ -604,10 +619,10 @@ function wire() {
   all('[data-qrm]', async (b) => { const id = b.dataset.qrm; await send({ type: 'remove', ids: [id] });
     if (byId[id] && norm(byId[id].status) === 'queued') await updateCSV({ [id]: { status: 'following' } }); });
   on('b-restore', () => { const qs = queued(); const list = rows.filter((r) => norm(r.status) === 'queued' && !qs.has(r.account_id));
-    send({ type: 'enqueue', items: list.map((r) => ({ id: r.account_id, u: r.username, cat: r.classification || CAT[r.account_id].cat, mode: 'unfollow' })) }); });
+    send({ type: 'enqueue', items: list.map((r) => ({ id: r.account_id, u: r.username, cat: r.classification || CAT[r.account_id].cat, mode: 'unfollow', platform: ui.platform })) }); });
   on('b-savereport', () => saveReport(false));
   on('b-reportdir', () => saveReport(true));
-  on('b-retry', () => { const f = reportStats().failed; send({ type: 'enqueue', items: f.map((d) => ({ id: d.id, u: d.u, cat: d.cat, mode: d.mode, dry: d.dry })) }); });
+  on('b-retry', () => { const f = reportStats().failed; send({ type: 'enqueue', items: f.map((d) => ({ id: d.id, u: d.u, cat: d.cat, mode: d.mode, dry: d.dry, platform: d.platform || 'x' })) }); });
   on('b-done', async () => { await send({ type: 'dismissReport' }); ui.view = 'pick'; saveUi(); render(); });
 }
 document.addEventListener('click', (e) => { if (openMenu && !e.target.closest('.dd')) { openMenu = null; render(); } });

@@ -165,23 +165,112 @@
     return { id, change, result, ok, failed };
   }
 
+  // ---------- Instagram worker (instagram.com/<username>/) ----------
+  // Reads the profile header by visible text and labels, like the X worker; never by position.
+  const igUrl = (u) => `https://www.instagram.com/${encodeURIComponent(u)}/`;
+  const IG_BTN = /^(Follow|Following|Requested|Follow Back)$/i;
+  const igHeader = () => $('main header') || $('header');
+  const igLabel = (b) => (b.innerText || '').trim() || b.getAttribute('aria-label') || '';
+  function igState() {
+    const txt = (document.body.innerText || '').slice(0, 4000);
+    if (/Try again later|We restrict certain activity|Please wait a few minutes/i.test(txt)) return 'limited';
+    if (/Sorry, this page isn.t available|Page not found/i.test(txt)) return 'not_found';
+    if (location.pathname.startsWith('/accounts/login') || (/log in to see|Log in to continue|Log into Instagram/i.test(txt) && !igHeader())) return 'logged_out';
+    if (igHeader() && /followers/i.test(igHeader().innerText || '')) return 'active';
+    return null;
+  }
+  async function igWait(ms = 15000) {
+    for (let t = 0; t < ms; t += 500) { const s = igState(); if (s) { await sleep(700); return igState() || s; } await sleep(500); }
+    return 'not_loaded';
+  }
+  const igNum = (s) => { s = (s || '').replace(/,/g, '').trim(); const m = /^([\d.]+)\s*([KMB])?$/i.exec(s); return m ? String(Math.round(parseFloat(m[1]) * ({ k: 1e3, m: 1e6, b: 1e9 }[(m[2] || '').toLowerCase()] || 1))) : ''; };
+  function igScrape(user) {
+    const hd = igHeader(), text = hd ? hd.innerText : '';
+    const meta = (p) => (document.querySelector(`meta[property="${p}"], meta[name="${p}"]`) || {}).content || '';
+    // og:description: "1,234 Followers, 56 Following, 78 Posts - See Instagram photos and videos from Name (@user)"
+    const d = meta('og:description') || meta('description');
+    const fromMeta = (k) => { const m = new RegExp('([\\d.,]+[KMB]?)\\s+' + k, 'i').exec(d); return m ? igNum(m[1]) : ''; };
+    const fromHead = (k) => { const m = new RegExp('([\\d.,]+[KMB]?)\\s*\\n?\\s*' + k, 'i').exec(text); return m ? igNum(m[1]) : ''; };
+    const name = (/from (.*) \(@/.exec(d) || /^(.*) \(@/.exec(meta('og:title')) || [])[1] || '';
+    const skip = new RegExp(`^(${user}|follow|following|requested|follow back|message|options|edit profile|view archive|[\\d.,]+[KMB]?\\s*(posts?|followers|following)|followed by.*|${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})$`, 'i');
+    const bio = text.split('\n').map((l) => l.trim()).filter((l) => l && !skip.test(l) && !/^[\d.,]+[KMB]?$/.test(l) && !/^(posts?|followers|following)$/i.test(l)).join(' ').slice(0, 400);
+    return {
+      username: user, display_name: name, profile_url: igUrl(user), bio,
+      followers_count: fromMeta('Followers') || fromHead('followers'), following_count: fromMeta('Following') || fromHead('following'),
+      verified: hd && hd.querySelector('svg[aria-label="Verified"]') ? 'yes' : 'no',
+      protected: /This account is private/i.test(document.body.innerText || '') ? 'yes' : 'no',
+      avatar_url: meta('og:image'),
+    };
+  }
+  const igFollowBtn = () => { const hd = igHeader(); if (!hd) return null; const b = [...hd.querySelectorAll('button, [role="button"]')].find((x) => IG_BTN.test(igLabel(x)));
+    return b ? { b, following: /^(Following|Requested)$/i.test(igLabel(b)) } : null; };
+  async function runIgJob(job) {
+    const { id, mode, dry } = job;
+    const state = await igWait();
+    let result, ok = false, failed = false, limited = false, change = null;
+    if (state === 'limited') { result = 'Instagram says try again later'; failed = true; limited = true; }
+    else if (state === 'not_found') { result = 'not_found'; ok = true; change = { account_state: 'not_found', enriched_at: new Date().toISOString() }; }
+    else if (state === 'logged_out') { result = 'not logged in to Instagram'; failed = true; limited = true; }
+    else if (state !== 'active') { result = state; failed = true; }
+    else if (mode === 'enrich') {
+      const p = igScrape(id);
+      change = { ...p, account_state: 'active', enriched_at: new Date().toISOString() };
+      result = `enriched (${p.followers_count} followers)`; ok = true;
+    } else {
+      let f = null;
+      for (let i = 0; i < 20 && !f; i++) { f = igFollowBtn(); if (!f) await sleep(500); }
+      if (!f) result = 'no follow button found';
+      else if (!f.following) { result = 'was not followed'; change = { status: 'unfollowed' }; ok = true; }
+      else if (dry) { result = `dry run (would click "${igLabel(f.b)}")`; ok = true; }
+      else {
+        f.b.click();
+        let c = null;
+        for (let i = 0; i < 12 && !c; i++) { await sleep(400); c = [...document.querySelectorAll('[role="dialog"] button, [role="dialog"] [role="button"]')].find((x) => /^Unfollow$/i.test(igLabel(x))); }
+        if (!c) result = 'no Unfollow option';
+        else {
+          c.click();
+          let after = null;
+          for (let i = 0; i < 12; i++) { await sleep(400); if (igState() === 'limited') { limited = true; break; } after = igFollowBtn(); if (after && !after.following) break; }
+          if (limited) { result = 'Instagram says try again later'; failed = true; }
+          else if (after && !after.following) { result = 'unfollowed'; change = { status: 'unfollowed' }; ok = true; }
+          else result = 'unverified (still says Following)';
+        }
+      }
+    }
+    return { id, change, result, ok, failed, limited };
+  }
+
+  // ---------- main loop: one job at a time, on whichever site the job belongs to ----------
+  const IG = /(^|\.)instagram\.com$/.test(location.hostname);
+  const urlFor = (job) => (job.platform === 'ig' ? igUrl(job.id) : `https://x.com/i/user/${job.id}`);   // explicit host: this tab may be on instagram.com
+  const isHere = (job) => (job.platform === 'ig'
+    ? IG && location.pathname.replace(/\//g, '').toLowerCase() === String(job.id).toLowerCase()
+    : !IG && (location.pathname.startsWith('/i/user/' + job.id) || sessionStorage.getItem('xbu-at') === job.id));
+  // Instagram limits much sooner than X: wait 20-40 s between unfollows, 4-8 s between look-ups.
+  const gap = (job) => (job.platform === 'ig' ? (job.mode === 'enrich' ? 4000 + Math.random() * 4000 : 20000 + Math.random() * 20000) : 500 + Math.random() * 500);
   (async () => {
     let r = await send({ type: 'next' });
     if (!r || r.role !== 'worker') return;                    // a normal tab: leave it alone
     for (;;) {
       if (!r.job) { badge(r.msg ? r.msg : 'queue empty, waiting'); return; }
       const job = r.job;
-      const here = location.pathname.startsWith('/i/user/' + job.id) || sessionStorage.getItem('xbu-at') === job.id;
-      if (!here) { sessionStorage.setItem('xbu-at', job.id); location.href = profileUrl(job.id); return; }
-      badge(`${job.mode === 'enrich' ? 'enriching' : job.dry ? 'dry run' : 'unfollowing'} ${job.u ? '@' + job.u : job.id} · ${r.n + 1}/${r.total}`);
-      const res = await runJob(job);
-      sessionStorage.removeItem('xbu-at');
+      // Instagram sent us to its login page: stop here instead of bouncing between login and profile forever
+      if (IG && job.platform === 'ig' && location.pathname.startsWith('/accounts/login')) {
+        await send({ type: 'done', id: job.id, change: null, result: 'not logged in to Instagram', ok: false, failed: true, limited: true });
+        badge('Log in to Instagram in this browser, then press Resume in the side panel.'); return;
+      }
+      if (!isHere(job)) { if (!IG) sessionStorage.setItem('xbu-at', job.id); location.href = urlFor(job); return; }
+      badge(`${job.mode === 'enrich' ? 'looking up' : job.dry ? 'practice run' : 'unfollowing'} ${job.u ? '@' + job.u : job.id} · ${r.n + 1}/${r.total}`);
+      const res = job.platform === 'ig' ? await runIgJob(job) : await runJob(job);
+      if (!IG) sessionStorage.removeItem('xbu-at');
       await send({ type: 'done', ...res });
-      badge(`${res.result} · next in a moment`);
-      await sleep(500 + Math.random() * 500);                 // 0.5-1 s between profiles
+      if (res.limited) { badge(`${res.result}. Paused; press Resume in the side panel later.`); return; }
+      const wait = gap(job);
+      badge(`${res.result} · next in ${Math.round(wait / 1000)} s`);
+      await sleep(wait);
       r = await send({ type: 'next' });
       if (!r || r.role !== 'worker') return;
-      if (r.job) { sessionStorage.setItem('xbu-at', r.job.id); location.href = profileUrl(r.job.id); return; }
+      if (r.job) { if (r.job.platform !== 'ig') sessionStorage.setItem('xbu-at', r.job.id); location.href = urlFor(r.job); return; }
     }
   })();
 })();

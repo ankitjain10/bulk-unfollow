@@ -131,8 +131,17 @@ The size was chosen deliberately: fewer than about 20 categories lumps unrelated
 - Write constraints down once and repeat them when they matter.
 - Keep a single source of truth on your side (here, a CSV) so every step is inspectable and reversible.
 
+## 10. Instagram (beta)
+
+The same extension now handles Instagram. The platform is chosen in the panel header, and each platform keeps its own list, picks and saved lists.
+
+- **Import:** Instagram's own data download in JSON format. Followed accounts, followers, close friends, blocked and restricted accounts come from `connections/followers_and_following/`; likes and comments per account come from `your_instagram_activity/`. Meta's exports encode emoji and accents incorrectly, so the importer repairs them.
+- **Always kept:** close friends, accounts whose posts you liked or commented on three or more times, and small personal accounts. Mutuals stay a separate group.
+- **Pacing:** Instagram limits unfollowing sooner than X, so the worker waits 20–40 seconds between unfollows and pauses immediately on "Try again later" or when the browser is not logged in.
+- **Status:** the import is tested on a real download; the live unfollow steps on instagram.com still need testing, hence "beta".
+
 ## What's next
 
-- Instagram support on the same screens (its data download, its pacing, close friends always kept).
+- Test Instagram on the live site and take it out of beta.
 - Reading the last-post date during look-up so "Inactive for a year or more" can be filled.
 - Publishing to the Chrome Web Store, which needs its own icon (the current one shows platform logos) and a privacy policy.

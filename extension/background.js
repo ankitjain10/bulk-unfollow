@@ -8,7 +8,9 @@
 // chrome.storage.session: xbuWorker = tab id of the worker tab.
 const ORIGIN = 'https://x.com';
 const MAX_FAILS = 5;
-const profileUrl = (id) => `${ORIGIN}/i/user/${id}`;
+// Each job carries its platform; X jobs are keyed by numeric id, Instagram jobs by username.
+const jobUrl = (job) => job.platform === 'ig' ? `https://www.instagram.com/${encodeURIComponent(job.id)}/` : `${ORIGIN}/i/user/${job.id}`;
+const PNAME = (job) => (job && job.platform === 'ig' ? 'Instagram' : 'X');
 const EMPTY_Q = { items: [], running: false, idle: true, total: 0, n: 0, fails: 0, msg: '', pausedBy: '', runId: 0, startedAt: 0, finishedAt: 0, reportRunId: 0 };
 
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(console.error);
@@ -29,7 +31,7 @@ async function workerTab() {
 // missing, so it never interrupts a profile that is being processed.
 async function kick(q) {
   if (!q.running || !q.items.length) return;
-  const url = profileUrl(q.items[0].id);
+  const url = jobUrl(q.items[0]);
   const t = await workerTab();
   if (t) await chrome.tabs.update(t.id, { url });
   else {
@@ -103,7 +105,7 @@ const handlers = {
     return { role: 'worker', job: q.items[0], n: q.n, total: q.total };
   },
   // From the worker: a job finished. failed = the page did not load (counts toward the auto-pause).
-  async done({ id, change, result, ok, failed }, sender) {
+  async done({ id, change, result, ok, failed, limited }, sender) {
     const t = await workerTab();
     if (!t || !sender.tab || sender.tab.id !== t.id) return {};
     const q = await getQ();
@@ -112,14 +114,16 @@ const handlers = {
     q.items.shift(); q.n++;
     if (change && Object.keys(change).length) {
       const r = await get('xbuResults', {});
-      r[id] = { change: { ...(r[id]?.change || {}), ...change }, seq: Date.now() };
+      r[id] = { change: { ...(r[id]?.change || {}), ...change }, seq: Date.now(), platform: job.platform || 'x' };
       await chrome.storage.local.set({ xbuResults: r });
     }
     const d = await get('xbuDone', []);
-    d.push({ id, u: change?.username || job.u || '', cat: job.cat || '', mode: job.mode, dry: !!job.dry, result, ok: !!ok, at: Date.now(), runId: q.runId });
+    d.push({ id, u: change?.username || job.u || '', cat: job.cat || '', mode: job.mode, dry: !!job.dry, platform: job.platform || 'x', result, ok: !!ok, at: Date.now(), runId: q.runId });
     await chrome.storage.local.set({ xbuDone: d.slice(-5000) });
     q.fails = failed ? q.fails + 1 : 0;
-    if (q.fails >= MAX_FAILS) pause(q, `${MAX_FAILS} profiles in a row did not load, so X is probably limiting unfollows for a while. Your queue is saved.`, 'limits');
+    if (limited && /not logged in/i.test(result || '')) pause(q, `You are not logged in to ${PNAME(job)} in this browser. Log in, then press Resume. Your queue is saved.`, 'login');
+    else if (limited) pause(q, `${PNAME(job)} showed "Try again later", so it is limiting this activity for a while. Your queue is saved.`, 'limits');
+    else if (q.fails >= MAX_FAILS) pause(q, `${MAX_FAILS} profiles in a row did not load, so ${PNAME(job)} is probably limiting this activity for a while. Your queue is saved.`, 'limits');
     if (!q.items.length) { q.running = false; q.idle = true; q.finishedAt = Date.now(); q.reportRunId = q.runId; }
     await setQ(q);
     return {};

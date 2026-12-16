@@ -1,12 +1,13 @@
 # Bulk Unfollow
 
-A Chrome extension that helps you clean up who you follow on X (Twitter), category by category, without handing your data to anyone. Instagram support is planned on the same design.
+**Take back your feed.** Unfollow hundreds of X (Twitter) and Instagram accounts by category in a few clicks. Your data stays on your computer.
 
-You import the data archive X gives you, the extension sorts every account you follow into one of 55 categories (Memes, Cricket, Politics, AI, Food, …), you pick the categories you want less of, review the accounts one page at a time, and a single background tab unfollows them for you, with pause, resume and a report at the end.
+You import the data X or Instagram gives you, the extension sorts every account you follow into one of 55 categories (Memes, Cricket, Politics, AI, Food, …), you pick the categories you want less of, review the accounts one page at a time, and a single background tab unfollows them for you, with pause, resume and a report at the end.
 
-- **Everything stays on your computer.** The archive is read inside Chrome. The extension has no server, no analytics and calls no AI service. It only talks to x.com, as you, to open profiles and unfollow.
-- **You stay in control.** Nothing is unfollowed until you have reviewed it. Mutual follows, people you talk to and small personal accounts are protected by default.
-- **Built for readability.** Designed to WCAG 2.2 AA: 17px text with larger sizes in the panel, 44px touch targets, strong contrast in light and dark themes, no state shown by color alone.
+- **Everything stays on your computer.** Your data download is read inside Chrome. The extension has no server, no analytics and calls no AI service. It only talks to x.com and instagram.com, as you, to open profiles and unfollow.
+- **You stay in control.** Nothing is unfollowed until you have reviewed it. Mutual follows, people you talk to, Instagram close friends and small personal accounts are protected by default.
+- **Easy for everyone.** Follows the latest design and accessibility guidelines for a clean, comfortable UI: large readable text with a size control, big buttons, and clear light and dark themes.
+- **X and Instagram in one place.** Switch platforms from the panel header; each keeps its own list, picks and saved lists. Instagram support is in **beta**.
 
 **Guide:** [step-by-step tutorial](https://ankitjain10.github.io/bulk-unfollow/) (served from [`docs/index.html`](docs/index.html) with GitHub Pages)
 **Demo:** [`docs/demo.mp4`](docs/demo.mp4), 43 seconds, made-up accounts
@@ -33,7 +34,7 @@ Cut a following list of about 900 accounts down to the people and topics that ma
 - **One safe, paced queue.** Exactly one tab ever unfollows. Pause, save and stop, resume even after Chrome restarts, discard, and an automatic pause when X stops loading pages.
 - **Reports.** A summary per category, plus a report CSV saved to a folder chosen once.
 - **Re-import.** A newer archive updates the same list without losing any decision.
-- **Accessibility.** WCAG 2.2 AA throughout, AAA where it helps: 17/19/21px text, 44px targets, measured contrast in light and dark, no state shown by color alone.
+- **Accessibility.** Follows the latest design and accessibility guidelines: 17/19/21px text, large buttons, high contrast in light and dark, and no state shown by color alone.
 - **Cross-platform.** Desktop Chrome on macOS, Windows, Linux and ChromeOS. No Python, no installs beyond the extension.
 
 ## Constraints and how they were handled
@@ -52,7 +53,7 @@ Cut a following list of about 900 accounts down to the people and topics that ma
 | Chrome only lets extensions write files the user picked | The list file is picked once; reports go to a folder picked once; Chrome's per-session permission prompt is a single "Reconnect" button |
 | Keyword rules will misfile some accounts | A Review step always comes before the queue, and mutual follows sit in their own group that is never included unless you pick it |
 | Long runs get interrupted | The queue lives in extension storage and the waiting accounts are also marked `queued` in your list, so it survives closing Chrome |
-| Readability for older users | A design phase before the build, checked against WCAG 2.2: contrast ratios measured for every color pair, 44px targets, an in-panel text size control |
+| Readability for older users | A design phase before the build, following current accessibility guidelines: contrast measured for every color pair, large buttons, an in-panel text size control |
 
 ## Contents
 
@@ -68,7 +69,9 @@ Cut a following list of about 900 accounts down to the people and topics that ma
 ## Requirements
 
 - Google Chrome 114 or newer on macOS, Windows, Linux or ChromeOS. Other Chromium browsers (Edge, Brave) may work. Firefox, Safari and phones are not supported.
-- Your X data archive: on x.com, **Settings and privacy → Your account → Download an archive of your data**. X emails you when it is ready, usually within a day.
+- Your data download:
+  - **X:** on x.com, **Settings and privacy → Your account → Download an archive of your data**. X emails you when it is ready, usually within a day.
+  - **Instagram:** **Settings → Accounts Center → Your information and permissions → Export your information**, choose **Followers and following**, format **JSON**. Optionally add likes and comments so accounts you engage with are kept automatically.
 
 ## Install
 
@@ -80,8 +83,8 @@ To update later, replace the folder and press ↻ on the extension card. Don't r
 
 ## Use
 
-1. **Import.** Press **Choose archive .zip**, pick the archive, then **Save the list**. This creates `x_following.csv`, your list from now on.
-2. **Look up names.** The archive only contains account numbers, so press **Look them up**. A pinned background tab visits each profile and saves the name, bio, follower count and blue tick into your list.
+1. **Import.** Choose **X** or **Instagram** in the panel header, press **Choose archive .zip** (X) or **Choose download .zip** (Instagram), then **Save the list**. This creates `x_following.csv` or `instagram_following.csv`, your list from now on.
+2. **Look up names.** The download does not include bios (and on X not even names), so press **Look them up**. A pinned background tab visits each profile and saves the name, bio, follower count and verified badge into your list.
 3. **Pick.** Tap categories, or switch on **All** for a whole group. Save your picks as a named list to reuse later.
 4. **Review.** Every account in a picked category is set to be unfollowed. Tap the person icon on anyone you want to keep. Sort by followers or name, or search by `@handle`.
 5. **Unfollow.** Tick **Practice run** the first time. Then press **Unfollow N**. Pause, **Save & stop**, Resume and Discard are on the Queue tab.
@@ -92,16 +95,18 @@ Re-import a newer archive months later with **Update my current list**: your dec
 ## How it works
 
 ```
-X archive .zip ──► archive.js ──► x_following.csv  (on your computer)
+X archive .zip ─────────► archive.js   ──► x_following.csv          (on your computer)
+Instagram download .zip ─► igarchive.js ──► instagram_following.csv
                                      │
                      rules.js ──► one category per account (keyword rules, no AI)
                                      │
-side panel: Pick ► Review ──► background.js queue ──► one pinned worker tab (content.js on x.com)
+side panel: Pick ► Review ──► background.js queue ──► one pinned worker tab (content.js on x.com / instagram.com)
                                      ▲                              │
                                      └────── results written back ◄─┘
 ```
 
 - **archive.js** reads the zip with Chrome's built-in `DecompressionStream`, so no library is needed. It reads who you follow, who follows you, mutes and blocks, and counts your replies, mentions, reposts and DMs per account (message text is never stored).
+- **igarchive.js** does the same for Instagram's JSON export: following, followers, close friends, blocked and restricted accounts, and your likes and comments per account. It also repairs the garbled emoji and accents in Meta's exports.
 - **rules.js** holds the taxonomy (55 categories in 13 groups) and the keyword rules. Edit it to change categories or keywords, then press ↻.
 - **background.js** owns the queue and makes sure exactly one tab ever unfollows. It pauses after 5 failed page loads in a row, keeps the queue across Chrome restarts, and records results for the report.
 - **content.js** runs only in the worker tab. It reads X's current page structure by visible text and labels, because X removed its old `data-testid` hooks in late 2026. If X changes its layout again, this is the file to update.
@@ -114,13 +119,14 @@ Keyword rules are simple and will misfile some accounts. That is why the Review 
 
 ## Privacy
 
-- No data leaves your computer except normal page visits and unfollow clicks on x.com in your own browser session.
+- No data leaves your computer except normal page visits and unfollow clicks on x.com and instagram.com in your own browser session.
 - Your list and reports are plain CSV files you choose the location of.
-- The extension asks Chrome for `storage`, `sidePanel` and `tabs`, and only runs on `x.com` and `twitter.com`.
+- The extension asks Chrome for `storage`, `sidePanel` and `tabs`, and only runs on `x.com`, `twitter.com` and `www.instagram.com`.
 
 ## Known limits
 
-- Not yet tested on Instagram; the Instagram option is shown as "coming soon".
+- **Instagram is in beta.** The import is tested with a real Instagram data download; looking up profiles and unfollowing on instagram.com have not yet been tested on the live site. Start with a practice run.
+- Instagram limits unfollowing more strictly than X, so the queue waits 20–40 seconds between Instagram unfollows and pauses as soon as Instagram says "Try again later".
 - "Inactive for a year or more" stays empty for now: the profile look-up does not read the date of the last post yet.
 - X's limits on unfollowing are not published. The pacing here (about 2–3 seconds per account) is a cautious guess.
 
