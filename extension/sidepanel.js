@@ -157,6 +157,11 @@ async function flush() {
 async function load() {
   const s = await chrome.storage.local.get(['xbuUi', 'xbuQ', 'xbuDone']);
   ui = { ...ui, ...(s.xbuUi || {}) }; ui.p ||= {};
+  // settings saved by older versions: v2 used sort names like 'followers_desc' and 'name_asc'
+  ui.sort = { followers_desc: 'followers', followers_asc: 'fewest', name_asc: 'az', name_desc: 'za' }[ui.sort] || ui.sort;
+  if (!SORTS.some((x) => x[0] === ui.sort)) ui.sort = 'followers';
+  if (!['pick', 'review', 'queue'].includes(ui.view)) ui.view = 'pick';
+  if (!PLATFORMS[ui.platform]) ui.platform = 'x';
   Q = { ...Q, ...(s.xbuQ || {}) }; DONE = s.xbuDone || [];
   applyPrefs();
   handle = await idbGet(PL().idbKey);
@@ -390,13 +395,13 @@ function reviewRows(cats) {
   if (q) list = list.filter((r) => norm(r.username).includes(q) || norm(r.display_name).includes(q));
   const f = (r) => +r.followers_count || 0, nm = (r) => r.display_name || r.username || '';
   const by = { followers: (a, b) => f(b) - f(a), fewest: (a, b) => f(a) - f(b), az: (a, b) => nm(a).localeCompare(nm(b), undefined, { sensitivity: 'base' }), za: (a, b) => nm(b).localeCompare(nm(a), undefined, { sensitivity: 'base' }) }[ui.sort];
-  return list.sort(by);
+  return list.sort(by || ((a, b) => f(b) - f(a)));
 }
 function reviewView() {
   const cats = reviewCats();
   if (!cats.length) return `<div class="pb" data-body="review"><div class="empty"><p><b>Nothing to review yet</b></p><p>Pick some categories first. Accounts already in the queue are not shown here.</p><button class="btn primary" data-view="pick">Pick categories</button></div></div>`;
   const ps = PS(), c = counts(), list = reviewRows(cats), keptSet = new Set(ps.kept);
-  const sortName = SORTS.find((s) => s[0] === ui.sort)[1];
+  const sortName = (SORTS.find((s) => s[0] === ui.sort) || SORTS[0])[1];
   const q = search.trim();
   let h = `<div class="pb flush" data-body="review"><div class="rh" data-rh>
     <label class="search">${SVG.search}<input id="q" type="search" value="${esc(search)}" placeholder="Search @handle or name" aria-label="Search accounts in your picked categories"></label>
