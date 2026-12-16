@@ -1,0 +1,6 @@
+# Your data never belongs in the repository
+*.csv
+*.zip
+twitter-*/
+data/
+.DS_Store

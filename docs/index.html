@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bulk Unfollow Guide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+  html { padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) } body { margin: 0 } [hidden] { display: none !important }
+  /* Layout: a step rail (the real order of the flow) beside one open step; a practice panel and the local-vs-AI section below. */
+  :root {
+    --bg: #f6f7f9; --surface: #ffffff; --ink: #0f1419; --muted: #56626d; --line: #e2e6ea;
+    --accent: #1d72d8; --accent-soft: #e6f0fc;
+    --local: #0f7b52; --local-soft: #e3f4ec; --browser: #1d72d8; --browser-soft: #e6f0fc; --ai: #a4560b; --ai-soft: #fbefe2;
+    --danger: #d4252f; --code-bg: #0f1419; --code-ink: #e7e9ea;
+    --display: "Space Grotesk", "Inter", system-ui, sans-serif; --body: "Inter", system-ui, -apple-system, sans-serif; --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --bg: #0b0e11; --surface: #151a1f; --ink: #e7e9ea; --muted: #94a0aa; --line: #262d34; --accent: #5aa7ff; --accent-soft: #10243a;
+    --local: #3ccf8e; --local-soft: #0f2a1f; --browser: #5aa7ff; --browser-soft: #10243a; --ai: #f0a24f; --ai-soft: #2e1f0e;
+    --danger: #ff5a62; --code-bg: #05070a; --code-ink: #e7e9ea; color-scheme: dark } }
+  :root[data-theme="dark"] {
+    --bg: #0b0e11; --surface: #151a1f; --ink: #e7e9ea; --muted: #94a0aa; --line: #262d34; --accent: #5aa7ff; --accent-soft: #10243a;
+    --local: #3ccf8e; --local-soft: #0f2a1f; --browser: #5aa7ff; --browser-soft: #10243a; --ai: #f0a24f; --ai-soft: #2e1f0e;
+    --danger: #ff5a62; --code-bg: #05070a; --code-ink: #e7e9ea; color-scheme: dark }
+  * { box-sizing: border-box }
+  body { background: var(--bg); color: var(--ink); font: 15px/1.55 var(--body); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 32px 64px }
+  .wrap { max-width: 1080px; margin: 0 auto; display: grid; gap: 40px }
+  h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0 }
+  h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.1 }
+  h2 { font-size: 24px } h3 { font-size: 18px }
+  p { margin: 0 } .muted { color: var(--muted) }
+  .intro { display: grid; gap: 12px; max-width: 70ch }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px }
+  .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 20px; white-space: nowrap }
+  .badge::before { content: ""; width: 7px; height: 7px; border-radius: 50% ; background: currentColor }
+  .b-soon { background: var(--chip, #eef1f4); color: var(--muted); border: 1px dashed var(--muted) }
+  .b-soon::before { background: transparent; border: 1.5px solid currentColor }
+  .req { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: grid; gap: 6px; font-size: 14px }
+  .req ul { margin: 0; padding-left: 18px; display: grid; gap: 2px }
+  .b-local { background: var(--local-soft); color: var(--local) } .b-browser { background: var(--browser-soft); color: var(--browser) } .b-ai { background: var(--ai-soft); color: var(--ai) }
+
+  /* stepper */
+  .steps { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 24px; align-items: start }
+  .rail { display: grid; gap: 4px; position: sticky; top: calc(env(safe-area-inset-top, 0px) + 16px) }
+  .rail button { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 10px; text-align: left; border: 1px solid transparent; background: none; border-radius: 10px; padding: 8px 10px; font: inherit; color: var(--ink); cursor: pointer }
+  .rail button:hover { background: var(--surface) }
+  .rail button[aria-current="step"] { background: var(--surface); border-color: var(--line) }
+  .rail .n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 600 12px var(--mono); border: 1.5px solid var(--line); color: var(--muted) }
+  .rail button[aria-current="step"] .n { border-color: var(--accent); color: var(--accent) }
+  .rail .done .n { background: var(--local); border-color: var(--local); color: #fff }
+  .rail .dot { width: 8px; height: 8px; border-radius: 50% }
+  .rail .t { font-size: 14px; font-weight: 500; line-height: 1.3 }
+  .progress { font-size: 12px; color: var(--muted); padding: 0 10px 8px }
+  .bar { height: 4px; border-radius: 2px; background: var(--line); margin-top: 6px; overflow: hidden } .bar i { display: block; height: 100%; background: var(--local); transition: width .3s }
+
+  .step { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 24px; display: grid; gap: 16px; min-width: 0 }
+  .step header { display: grid; gap: 8px }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+  .step ol, .step ul { margin: 0; padding-left: 20px; display: grid; gap: 6px }
+  .data { border-left: 3px solid var(--line); padding: 4px 0 4px 12px; font-size: 14px; color: var(--muted) }
+  .data b { color: var(--ink) }
+  .code { position: relative; background: var(--code-bg); color: var(--code-ink); border-radius: 10px; padding: 14px 16px; font: 13px/1.6 var(--mono); overflow-x: auto; white-space: pre }
+  .copy { position: absolute; top: 8px; right: 8px; font: 600 11px var(--body); background: #ffffff1a; color: var(--code-ink); border: 1px solid #ffffff33; border-radius: 6px; padding: 3px 8px; cursor: pointer }
+  .nav { display: flex; gap: 10px; flex-wrap: wrap; align-items: center }
+  .btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 22px; padding: 8px 16px; font: 600 14px var(--body); cursor: pointer }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff }
+  .btn:focus-visible, .rail button:focus-visible, .copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+  .check { display: flex; gap: 8px; align-items: center; font-size: 14px; margin-left: auto }
+  .note { background: var(--ai-soft); color: var(--ink); border-radius: 10px; padding: 12px 14px; font-size: 14px }
+  .note.local { background: var(--local-soft) }
+  kbd { font: 12px var(--mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; background: var(--bg) }
+  code { font: 13px var(--mono); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 0 4px; overflow-wrap: anywhere }
+
+  /* practice panel */
+  .practice { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start }
+  .sim { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; font-size: 13px; box-shadow: 0 10px 30px #0000001a }
+  .sim .top { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); font-weight: 700 }
+  .sim .logo { width: 20px; height: 20px; border-radius: 6px; background: linear-gradient(135deg, #8a3ab9, #e95950 50%, #1d9bf0 50%, #0f1419) }
+  .sim select, .sim input { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; min-width: 0 }
+  .sim .row1 { display: flex; gap: 6px; padding: 10px 12px 0 } .sim .row1 > * { flex: 1 }
+  .tabs { display: flex; margin: 8px 12px 0; border-bottom: 1px solid var(--line) }
+  .tabs button { flex: 1; border: 0; background: none; padding: 7px 0; font: inherit; color: var(--muted); cursor: pointer }
+  .tabs button[aria-selected="true"] { color: var(--ink); font-weight: 700; box-shadow: inset 0 -3px var(--accent) }
+  .status { margin: 8px 12px; padding: 8px 10px; border-radius: 10px; background: var(--accent-soft); font-weight: 600 }
+  .status .bar i { background: var(--accent) }
+  .list { max-height: 300px; overflow: auto }
+  .acc { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line) }
+  .acc.kept { opacity: .45 }
+  .av { width: 30px; height: 30px; border-radius: 50%; flex: none; display: grid; place-items: center; font: 700 12px var(--body); color: #fff }
+  .who { flex: 1; min-width: 0; display: grid } .who b, .who small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .who small { color: var(--muted) }
+  .tick { color: #1d9bf0; font-size: 12px }
+  .pill { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 20px; padding: 3px 10px; font: 700 12px var(--body); cursor: pointer }
+  .res { font-size: 12px; color: var(--local) }
+  .sim .foot { padding: 10px 12px 12px; border-top: 1px solid var(--line) }
+  .go { width: 100%; border: 0; border-radius: 22px; padding: 9px; font: 700 13px var(--body); background: var(--danger); color: #fff; cursor: pointer }
+  .go:disabled { opacity: .45; cursor: default }
+  .empty { padding: 20px 12px; color: var(--muted); text-align: center }
+  .howto { display: grid; gap: 12px }
+  .howto li { font-size: 14px }
+
+  /* AI vs local */
+  table { border-collapse: collapse; width: 100%; font-size: 14px; min-width: 640px }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top }
+  th { font: 600 12px var(--body); text-transform: uppercase; letter-spacing: .04em; color: var(--muted) }
+  .tablebox { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 16px }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 20px; display: grid; gap: 10px; align-content: start; min-width: 0 }
+  .card ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px }
+  section { display: grid; gap: 16px }
+
+  @media (max-width: 820px) {
+    .steps, .practice { grid-template-columns: 1fr }
+    .rail { position: static; grid-template-columns: 1fr 1fr }
+    .rail button { grid-template-columns: 26px 1fr auto }
+  }
+  @media (max-width: 460px) { .rail { grid-template-columns: 1fr } .step { padding: 18px } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+</style>
+</head>
+<body>
+
+
+<div class="wrap">
+  <header class="intro">
+    <h1>Bulk Unfollow Guide</h1>
+    <p class="muted">How to clean up the accounts you follow on X with the Bulk Unfollow extension, from installing it to the last unfollow. Everything runs in Chrome on your own computer: no AI service, no Python, no account to sign up for. Each step says where it runs and what happens to your data.</p>
+    <div class="legend" aria-label="Where each step runs">
+      <span class="badge b-local">Inside the extension, on your computer</span>
+      <span class="badge b-browser">In your browser, on x.com</span>
+    </div>
+    <div class="req">
+      <b>You need</b>
+      <ul>
+        <li>Google Chrome 114 or newer on Mac, Windows or Linux</li>
+        <li>The <code>extension</code> folder from the GitHub repository (Code → Download ZIP)</li>
+        <li>Your X account, logged in on x.com</li>
+      </ul>
+      <span class="muted">Nothing else: no Python, no AI account, no server.</span>
+      <span><b>Supported on:</b> desktop Chrome on macOS, Windows, Linux and ChromeOS. Other Chromium browsers such as Edge or Brave may work. Not supported: Firefox, Safari, and any phone or tablet (mobile Chrome has no extensions).</span>
+    </div>
+  </header>
+
+  <div class="steps">
+    <nav class="rail" id="rail" aria-label="Steps"></nav>
+    <article class="step" id="step" aria-live="polite"></article>
+  </div>
+
+  <section aria-labelledby="pr">
+    <h2 id="pr">Try the side panel</h2>
+    <div class="practice">
+      <div class="howto">
+        <p class="muted">This is a working copy of the extension's side panel with example accounts. Nothing here touches X. Try it before you use the real one.</p>
+        <ol>
+          <li>Pick a category. Each page holds one category.</li>
+          <li>Sort by followers or by name, or search for <code>@handle</code> or a name.</li>
+          <li>Press <b>Keep</b> on anyone you want to stay following.</li>
+          <li>Press the red button. The rest of the page goes into the <b>Queue</b>.</li>
+          <li>Switch category and add more while it runs. The queue just grows.</li>
+          <li>Open <b>Done</b> to see the results.</li>
+        </ol>
+        <p class="muted">The example accounts are made up.</p>
+      </div>
+      <div class="sim" id="sim" aria-label="Practice side panel"></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="ai">
+    <h2 id="ai">Where your data goes</h2>
+    <p class="muted" style="max-width:70ch">The extension has no server and calls no AI. It reads your files inside Chrome and talks only to x.com, as you, to open profiles and unfollow.</p>
+    <div class="tablebox">
+      <table>
+        <thead><tr><th>Step</th><th>Runs</th><th>Reads</th><th>Leaves your computer</th></tr></thead>
+        <tbody>
+          <tr><td>1. Install</td><td><span class="badge b-browser">Chrome</span></td><td>The extension folder</td><td>Nothing</td></tr>
+          <tr><td>2. Download archive</td><td><span class="badge b-browser">x.com</span></td><td>Your X account</td><td>Nothing; X prepares the file for you</td></tr>
+          <tr><td>3. Import archive</td><td><span class="badge b-local">Extension</span></td><td>Follow lists, mutes, blocks, your posts and DMs (counts only; message text is not stored)</td><td>Nothing</td></tr>
+          <tr><td>4. Look up</td><td><span class="badge b-browser">Extension + x.com</span></td><td>Public profile pages</td><td>Normal page visits to x.com</td></tr>
+          <tr><td>5. Pick categories</td><td><span class="badge b-local">Extension</span></td><td>Names, bios, follower counts from your CSV</td><td>Nothing; sorting uses built-in keyword rules, not AI</td></tr>
+          <tr><td>6–7. Review, unfollow</td><td><span class="badge b-browser">Extension + x.com</span></td><td>Your CSV</td><td>The unfollow clicks on x.com</td></tr>
+          <tr><td>8. Results</td><td><span class="badge b-local">Your computer</span></td><td>Your CSV</td><td>Nothing</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="cols">
+      <div class="card">
+        <h3>Categories are sorted by rules, not AI</h3>
+        <p class="muted">Each account gets one main category from keyword rules over its name and bio, plus signals from your archive (follows you, muted, how often you interacted). Anything no rule fits goes to "other / needs review", never straight to unfollow.</p>
+      </div>
+      <div class="card">
+        <h3>Always kept</h3>
+        <p class="muted">People you interact with and small personal accounts are never offered for unfollowing. Mutual follows are only unfollowed if you pick the separate <b>Mutuals</b> group.</p>
+      </div>
+      <div class="card">
+        <h3>Your file is the record</h3>
+        <p class="muted">The CSV on your computer holds every decision: what you kept, what was unfollowed and when. Delete it and the extension's storage, and nothing about you remains anywhere but X.</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const STEPS = [
+  { t: 'Install the extension', where: ['browser'], time: '2 minutes',
+    body: `<ol>
+      <li>Download the repository from GitHub (Code → Download ZIP), unzip it and keep it somewhere permanent, e.g. Documents. Chrome loads the extension from there every time.</li>
+      <li>Open <code>chrome://extensions</code> in Chrome 114 or newer and turn on <b>Developer mode</b> (top right).</li>
+      <li>Press <b>Load unpacked</b> and choose the <code>extension</code> folder inside it.</li>
+      <li>Open the puzzle-piece menu in the toolbar and pin <b>Bulk Unfollow</b>.</li>
+      <li>Click the icon. Chrome's side panel opens on the right; it stays open while you browse.</li>
+    </ol>
+    <p class="muted">When you get a newer version, replace the folder and press ↻ on the extension card. Don't remove and re-add it: that deletes your saved lists and progress.</p>`,
+    data: 'The extension has no server. It works only with x.com and the files you pick.' },
+  { t: 'Download your X archive', where: ['browser'], time: 'About a day of waiting',
+    body: `<ol>
+      <li>On x.com open <b>More → Settings and privacy → Your account → Download an archive of your data</b>.</li>
+      <li>Confirm your password and the code X sends you, then press <b>Request archive</b>.</li>
+      <li>X emails you when it is ready, usually within 24 hours. Download the <code>.zip</code>. You don't need to unzip it.</li>
+    </ol>`,
+    data: 'The archive holds your posts, DMs, email and phone number. It stays on your computer; the extension reads it there.' },
+  { t: 'Import the archive', where: ['local'], time: 'A few seconds',
+    body: `<ol>
+      <li>Click the extension icon. The side panel opens on <b>Let's find who you follow</b>.</li>
+      <li>Press <b>Choose archive .zip</b> and pick the file you downloaded. An unzipped archive folder works too (<b>Choose unzipped folder</b>).</li>
+      <li>The panel shows what it found: how many accounts you follow, who follows you back, who you talked to, and who you muted or blocked.</li>
+      <li>Press <b>Save the list</b> and choose where to keep <code>x_following.csv</code>, e.g. Documents. This file is your list from now on.</li>
+    </ol>
+    <p class="muted">Months later, import a newer archive the same way and press <b>Update my current list</b>: your choices stay, new follows are added, and accounts you no longer follow are marked.</p>`,
+    data: 'Read inside Chrome on your computer. Message text is never stored, only counts.' },
+  { t: 'Look up names and bios', where: ['browser'], time: 'About 3 s per account',
+    body: `<ol>
+      <li>The archive only has account numbers, so the Pick screen shows <b>"N accounts have no name or bio yet"</b>. Press <b>Look them up</b>.</li>
+      <li>A pinned background tab opens each profile and saves the name, @handle, bio, follower count, blue tick and photo into your list. Watch progress in the <b>Queue</b> tab.</li>
+      <li>Keep using X in your main tab meanwhile. Suspended or withheld accounts are marked and skipped.</li>
+      <li>If 5 profiles in a row fail to load, it pauses. Press <b>Resume</b> later.</li>
+    </ol>
+    <p class="muted">Chrome asks for permission to edit your list once per browser session. Press <b>Reconnect</b> when you see it.</p>`,
+    data: 'Normal visits to public profiles on x.com, as you. Results go only into your list.' },
+  { t: 'Pick what you want less of', where: ['local'], time: '2 minutes',
+    body: `<ol>
+      <li>Every account is sorted into one main category, such as Memes, Cricket, Politics or AI, by built-in rules. No AI service is used.</li>
+      <li>Tap categories to pick them. Switch on <b>All</b> to pick a whole group; it replaces single picks inside that group.</li>
+      <li>The bottom bar shows the total. <b>Undo</b> takes back your last change.</li>
+      <li>Mutual follows are only included if you pick the separate <b>Mutuals</b> group. People you interact with and small personal accounts are always kept.</li>
+      <li><b>Save list</b> keeps your picks for next time. Saved lists can be applied, edited, renamed or deleted.</li>
+    </ol>`,
+    data: 'Sorting runs inside the extension with keyword rules. Nothing is uploaded.' },
+  { t: 'Review before anything happens', where: ['browser'], time: 'As long as you like',
+    body: `<ol>
+      <li>Press <b>Review N accounts</b>. Pick a category from the <b>Category</b> menu; everyone in it is set to be unfollowed.</li>
+      <li>Sort by followers or name, or search by <code>@handle</code> or name across all your picked categories. The blue tick marks verified accounts.</li>
+      <li>Tap the person icon on anyone you want to keep. It turns into a green check and the row turns green.</li>
+      <li>Tick <b>Practice run</b> the first time: profiles are opened but nothing is clicked.</li>
+    </ol>`,
+    data: 'Everything happens in the side panel and your list.' },
+  { t: 'Unfollow through the queue', where: ['browser'], time: 'About 2–3 s per account',
+    body: `<ol>
+      <li>Press <b>Unfollow N</b>. One pinned worker tab opens each profile, clicks <b>Following → Unfollow</b>, checks the button now says <b>Follow</b>, and moves on.</li>
+      <li>Go back to Pick or Review and add more at any time. They join the end of the queue.</li>
+      <li><b>Pause</b> stops for now. <b>Save &amp; stop</b> also marks the waiting accounts "queued" in your list. <b>Resume</b> carries on, even after Chrome was closed; <b>Discard queue</b> drops the waiting ones.</li>
+      <li>Only one tab ever unfollows, however many x.com tabs you open.</li>
+    </ol>
+    <div class="note">X limits how fast accounts can unfollow. If the queue pauses itself, nothing restarts on its own: come back after 15 minutes or tomorrow and press Resume.</div>`,
+    data: 'The unfollow clicks happen on x.com in your own browser session.' },
+  { t: 'Read the report', where: ['local'], time: '5 minutes',
+    body: `<ul>
+      <li>When the queue finishes, the Queue tab shows the report: unfollowed, already not following, could not open, a count per category and the time taken.</li>
+      <li>Press <b>Save report</b> and choose a folder once. Later reports are saved there automatically as <code>unfollow-report-x-date.csv</code>.</li>
+      <li><b>Retry failed</b> puts accounts that could not be opened back in the queue.</li>
+      <li>Your list (<code>x_following.csv</code>) records every result too. Open it in Numbers, Excel or Google Sheets.</li>
+    </ul>`,
+    data: 'The list and the reports stay on your computer.' },
+];
+const WHERE = { local: ['b-local', 'Inside the extension'], browser: ['b-browser', 'In your browser'], soon: ['b-soon', 'Next build'] };
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+let cur = Math.min(store.get('bu-step', 0), STEPS.length - 1);
+let done = store.get('bu-done', []);
+
+function drawRail() {
+  const rail = document.getElementById('rail'); rail.textContent = '';
+  const p = document.createElement('div'); p.className = 'progress';
+  p.innerHTML = `${done.length} of ${STEPS.length} done<div class="bar"><i style="width:${100 * done.length / STEPS.length}%"></i></div>`;
+  rail.append(p);
+  STEPS.forEach((s, i) => {
+    const b = document.createElement('button');
+    if (i === cur) b.setAttribute('aria-current', 'step');
+    if (done.includes(i)) b.classList.add('done');
+    const dot = s.where.includes('local') ? 'var(--local)' : 'var(--browser)';
+    b.innerHTML = `<span class="n">${done.includes(i) ? '✓' : i + 1}</span><span class="t">${s.t}</span><span class="dot" style="background:${dot}" title="${s.where.map((w) => WHERE[w][1]).join(', ')}"></span>`;
+    b.onclick = () => { cur = i; store.set('bu-step', cur); draw(); };
+    rail.append(b);
+  });
+}
+function drawStep() {
+  const s = STEPS[cur], el = document.getElementById('step');
+  el.innerHTML = `<header><span class="muted" style="font:600 12px var(--mono)">STEP ${cur + 1} OF ${STEPS.length}</span><h2>${s.t}</h2>
+    <div class="meta">${s.where.map((w) => `<span class="badge ${WHERE[w][0]}">${WHERE[w][1]}</span>`).join('')}<span class="muted" style="font-size:13px">${s.time}</span></div></header>
+    ${s.body}<p class="data"><b>Your data:</b> ${s.data}</p>
+    <div class="nav"><button class="btn" id="prev" ${cur === 0 ? 'disabled' : ''}>Back</button>
+    <button class="btn primary" id="next">${cur === STEPS.length - 1 ? 'Finish' : 'Next step'}</button>
+    <label class="check"><input type="checkbox" id="mark" ${done.includes(cur) ? 'checked' : ''}> I've done this step</label></div>`;
+  el.querySelector('#prev').onclick = () => { cur--; store.set('bu-step', cur); draw(); };
+  el.querySelector('#next').onclick = () => { if (!done.includes(cur)) done.push(cur); store.set('bu-done', done); if (cur < STEPS.length - 1) cur++; store.set('bu-step', cur); draw(); };
+  el.querySelector('#mark').onchange = (e) => { done = e.target.checked ? [...new Set([...done, cur])] : done.filter((d) => d !== cur); store.set('bu-done', done); drawRail(); };
+  el.querySelectorAll('.copy').forEach((b) => b.onclick = async () => {
+    const txt = b.parentElement.textContent.replace(/^Copy/, '').trim();
+    try { await navigator.clipboard.writeText(txt); b.textContent = 'Copied'; }
+    catch { const r = document.createRange(); r.selectNodeContents(b.parentElement); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); b.textContent = 'Selected'; }
+    setTimeout(() => (b.textContent = 'Copy'), 1500);
+  });
+}
+function draw() { drawRail(); drawStep(); }
+draw();
+
+/* ---------- practice side panel (example data, nothing real) ---------- */
+const COLORS = ['#7856ff', '#e0245e', '#f45d22', '#17bf63', '#1d9bf0', '#ffad1f', '#794bc4', '#0f7b52'];
+const ACC = [
+  ['meme / viral page', 'Daily Meme Hub', 'dailymemehub', 820000, false], ['meme / viral page', 'Office Clips Fan', 'officeclipsfan', 310000, false],
+  ['meme / viral page', 'Cricket Banter', 'cricketbanter', 64000, false], ['meme / viral page', 'Viral Reels Now', 'viralreelsnow', 1200000, true],
+  ['celebrity / brand', 'Star Actor', 'staractor', 18400000, true], ['celebrity / brand', 'Pop Singer', 'popsinger', 52000000, true],
+  ['celebrity / brand', 'Snack Brand India', 'snackbrandin', 240000, true], ['celebrity / brand', 'Phone Maker', 'phonemaker', 2600000, true],
+  ['politics / news', 'Evening News Desk', 'eveningnewsdesk', 4100000, true], ['politics / news', 'Policy Watch', 'policywatch', 91000, false],
+  ['politics / news', 'Anchor Speaks', 'anchorspeaks', 1300000, true],
+  ['motivation / astrology', 'Mindset Daily', 'mindsetdaily', 207000, true], ['motivation / astrology', 'Stars Say', 'starssay', 78000, false],
+].map(([cat, n, u, f, v], i) => ({ id: i, cat, n, u, f, v, c: COLORS[i % COLORS.length] }));
+const S = { cat: 0, sort: 'f_desc', q: '', tab: 'review', kept: new Set(), queue: [], done: [], timer: null };
+const fmt = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : '' + n;
+const cats = () => [...new Set(ACC.map((a) => a.cat))].filter((c) => pending().some((a) => a.cat === c));
+const pending = () => ACC.filter((a) => !S.queue.includes(a.id) && !S.done.some((d) => d.id === a.id) && !(S.kept.has(a.id) && S.saved?.has(a.id)));
+function shown() {
+  const q = S.q.trim().toLowerCase().replace(/^@/, '');
+  const cs = cats(); S.cat = Math.min(S.cat, Math.max(0, cs.length - 1));
+  let l = q ? pending().filter((a) => a.u.includes(q) || a.n.toLowerCase().includes(q)) : pending().filter((a) => a.cat === cs[S.cat]);
+  const by = { f_desc: (a, b) => b.f - a.f, f_asc: (a, b) => a.f - b.f, n_asc: (a, b) => a.n.localeCompare(b.n), n_desc: (a, b) => b.n.localeCompare(a.n) }[S.sort];
+  return l.sort(by);
+}
+function tick() {
+  if (!S.queue.length) { clearInterval(S.timer); S.timer = null; drawSim(); return; }
+  const id = S.queue.shift(); S.done.push({ id, r: 'unfollowed' }); drawSim();
+}
+function drawSim() {
+  const el = document.getElementById('sim'), cs = cats(), list = shown();
+  const keepNow = list.filter((a) => S.kept.has(a.id)), toAdd = list.filter((a) => !S.kept.has(a.id));
+  const total = S.queue.length + S.done.length;
+  el.innerHTML = `<div class="top"><span class="logo"></span>Bulk Unfollow <span class="muted" style="margin-left:auto;font-weight:500;font-size:12px">example data</span></div>
+    <div class="row1"><select id="s-cat" aria-label="Category" ${S.q ? 'disabled' : ''}>${cs.map((c, i) => `<option value="${i}" ${i === S.cat ? 'selected' : ''}>${c} · ${pending().filter((a) => a.cat === c).length}</option>`).join('') || '<option>Nothing left</option>'}</select></div>
+    <div class="row1"><input id="s-q" type="search" placeholder="Search @handle or name" value="${S.q}" aria-label="Search">
+      <select id="s-sort" aria-label="Sort"><option value="f_desc">Followers ↓</option><option value="f_asc">Followers ↑</option><option value="n_asc">Name A–Z</option><option value="n_desc">Name Z–A</option></select></div>
+    <div class="tabs" role="tablist">${[['review', 'Review'], ['queue', 'Queue ' + S.queue.length], ['done', 'Done ' + S.done.length]].map(([k, t]) => `<button role="tab" data-t="${k}" aria-selected="${S.tab === k}">${t}</button>`).join('')}</div>
+    <div class="status">${S.queue.length ? `▶ Working · ${S.done.length}/${total}` : 'Idle · queue is empty'}<div class="bar"><i style="width:${total ? 100 * S.done.length / total : 0}%"></i></div></div>
+    <div class="list" id="s-list"></div>
+    ${S.tab === 'review' ? `<div class="foot"><button class="go" id="s-go" ${list.length ? '' : 'disabled'}>Unfollow: add ${toAdd.length} to queue${keepNow.length ? `, keep ${keepNow.length}` : ''}</button></div>` : ''}`;
+  el.querySelector('#s-sort').value = S.sort;
+  const L = el.querySelector('#s-list');
+  const person = (a, right) => `<div class="acc ${S.kept.has(a.id) && S.tab === 'review' ? 'kept' : ''}"><span class="av" style="background:${a.c}">${a.n[0]}</span><span class="who"><b>${a.n} ${a.v ? '<span class="tick" title="Verified">✔</span>' : ''}</b><small>@${a.u} · ${fmt(a.f)} followers${S.q ? ' · ' + a.cat : ''}</small></span>${right}</div>`;
+  if (S.tab === 'review') L.innerHTML = list.map((a) => person(a, `<button class="pill" data-k="${a.id}">${S.kept.has(a.id) ? 'Undo' : 'Keep'}</button>`)).join('') || '<div class="empty">Nothing to review here.</div>';
+  if (S.tab === 'queue') L.innerHTML = S.queue.map((id, i) => person(ACC[id], i === 0 ? '<span class="res" style="color:var(--muted)">working…</span>' : `<button class="pill" data-x="${id}">✕</button>`)).join('') || '<div class="empty">Queue is empty.</div>';
+  if (S.tab === 'done') L.innerHTML = [...S.done].reverse().map((d) => person(ACC[d.id], `<span class="res">✓ ${d.r}</span>`)).join('') || '<div class="empty">Nothing done yet.</div>';
+  el.querySelector('#s-cat').onchange = (e) => { S.cat = +e.target.value; drawSim(); };
+  el.querySelector('#s-sort').onchange = (e) => { S.sort = e.target.value; drawSim(); };
+  const qi = el.querySelector('#s-q'); qi.oninput = (e) => { const pos = e.target.selectionStart; S.q = e.target.value; drawSim(); const n = document.getElementById('s-q'); n.focus(); n.setSelectionRange(pos, pos); };
+  el.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { S.tab = b.dataset.t; drawSim(); });
+  el.querySelectorAll('[data-k]').forEach((b) => b.onclick = () => { const id = +b.dataset.k; S.kept.has(id) ? S.kept.delete(id) : S.kept.add(id); drawSim(); });
+  el.querySelectorAll('[data-x]').forEach((b) => b.onclick = () => { S.queue = S.queue.filter((x) => x !== +b.dataset.x); drawSim(); });
+  const go = el.querySelector('#s-go');
+  if (go) go.onclick = () => {
+    S.saved = new Set([...(S.saved || []), ...keepNow.map((a) => a.id)]);
+    S.queue.push(...toAdd.map((a) => a.id)); S.q = '';
+    if (!S.timer) S.timer = setInterval(tick, 1400);
+    drawSim();
+  };
+}
+drawSim();
+</script>
+
+</body>
+</html>
