@@ -4,7 +4,7 @@
 
 Over the years, most of us end up following meme pages, celebrities, brands and news accounts we no longer care about, and the people we actually want to hear from get lost. Bulk Unfollow is a free Chrome extension that sorts everyone you follow into simple groups (Memes, Cricket, Politics, Food, and so on), lets you choose which groups you want less of, shows you every account before anything happens, and then unfollows them for you, slowly and safely.
 
-[📖 Step-by-step guide](https://ankitjain10.github.io/bulk-unfollow/) · [▶️ 43-second demo](docs/demo.mp4) · [📝 How it was made](docs/CASE_STUDY.md) · [⚠️ Terms and risks](DISCLAIMER.md)
+[📖 Step-by-step guide](https://ankitjaincse10.github.io/bulk-unfollow/) · [▶️ 43-second demo](docs/demo.mp4) · [📝 How it was made](docs/CASE_STUDY.md) · [⚠️ Terms and risks](DISCLAIMER.md)
 
 > [!CAUTION]
 > Bulk Unfollow is an independent tool, **not made by or affiliated with X or Meta (Instagram)**. Both platforms restrict automated activity and may limit or suspend accounts that use tools like this. **Use it at your own risk**, start with a practice run, and go slowly. Please read the [terms and risks](DISCLAIMER.md) first.
@@ -35,7 +35,7 @@ Then, in the Bulk Unfollow panel:
 6. **Report:** when it's done, you get a summary of what was unfollowed, plus a file you can keep.
 7. **Changed your mind?** Press **Undo** on the report, or open **Re-follow** on the Pick screen to follow accounts again. **Check all** finds anyone you no longer follow, whatever unfollowed them.
 
-The [guide](https://ankitjain10.github.io/bulk-unfollow/) walks through each step with pictures and a practice panel.
+The [guide](https://ankitjaincse10.github.io/bulk-unfollow/) walks through each step with pictures and a practice panel.
 
 ## Why it's safe to try
 
@@ -169,7 +169,7 @@ Updating: replace the folder and press ↻ on the extension card. Don't remove a
 
 ## Credits
 
-Idea, requirements, design direction and testing: [@ankitjain10](https://github.com/ankitjain10).
+Idea, requirements, design direction and testing: [@ankitjaincse10](https://github.com/ankitjaincse10).
 Built with [Claude Code](https://claude.com/claude-code) (Anthropic's Claude Opus) under that direction. The [case study](docs/CASE_STUDY.md) explains how.
 
 Free and open source under the [MIT License](LICENSE). X, Twitter, Instagram and Meta are trademarks of their respective owners; see the [disclaimer](DISCLAIMER.md).

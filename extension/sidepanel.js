@@ -242,7 +242,7 @@ function renderTabs() {
 
 // ---------- Before you start (shown once, must be accepted) ----------
 const LEGAL_VERSION = '1';
-const TERMS_URL = 'https://github.com/ankitjain10/bulk-unfollow/blob/main/DISCLAIMER.md';
+const TERMS_URL = 'https://github.com/ankitjaincse10/bulk-unfollow/blob/main/DISCLAIMER.md';
 function legalView() {
   return `<div class="pb" data-body="legal">
     <p><b>Before you start</b></p>
