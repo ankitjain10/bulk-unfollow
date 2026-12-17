@@ -22,8 +22,8 @@ The first time, the panel shows a short **Before you start** note that you need 
 ## How to use it
 
 **Before you begin, ask X or Instagram for a copy of your data.** It's free and usually arrives within a day.
-- **X:** on x.com, open **Settings and privacy → Your account → Download an archive of your data**.
-- **Instagram:** open **Settings → Accounts Center → Your information and permissions → Export your information**, choose **Followers and following**, and pick the **JSON** format.
+- **X:** on x.com, open **Settings and privacy → Your account → Download an archive of your data**. [▶️ Watch how (31s)](docs/x-download.mp4)
+- **Instagram:** open **Settings → Accounts Center → Your information and permissions → Export your information**, choose **Followers and following**, and pick the **JSON** format. [▶️ Watch how (52s)](docs/instagram-download.mp4)
 
 Then, in the Bulk Unfollow panel:
 
@@ -160,6 +160,8 @@ side panel: Pick ► Review ──► background.js queue ──► one pinned w
 | [`docs/index.html`](docs/index.html) | The interactive guide, served by GitHub Pages |
 | [`docs/CASE_STUDY.md`](docs/CASE_STUDY.md) | Background, requirements, prompting approach and decisions |
 | [`docs/demo.mp4`](docs/demo.mp4) | Screen recording of the panel with made-up accounts |
+| [`docs/x-download.mp4`](docs/x-download.mp4) | How to request your data archive from X (Twitter), with personal details blurred |
+| [`docs/instagram-download.mp4`](docs/instagram-download.mp4) | How to request your data (JSON export) from Instagram, with personal details blurred |
 | [`DISCLAIMER.md`](DISCLAIMER.md) | Terms of use, platform rules, risks, privacy and liability |
 | [`tools/build_x_following_csv.py`](tools/build_x_following_csv.py) | Optional command-line version of the X import (Python 3). The extension doesn't need it. |
 
