@@ -1,13 +1,25 @@
 // Bulk Unfollow v2 - content script. Runs on every x.com tab but does nothing unless the
 // service worker says this tab is THE worker tab (fixes: every open tab started its own run).
 // The worker takes one job at a time from the queue in background.js, opens that profile,
-// enriches or unfollows it, reports the result, then moves to the next.
+// looks it up, unfollows it or follows it again, reports the result, then moves to the next.
 (() => {
   if (window.__xBulk) return;
   window.__xBulk = true;
   const ORIGIN = location.origin;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const $ = (sel, root = document) => root.querySelector(sel);
+  // Timings shared by X and Instagram (one place to change them).
+  const T = {
+    pageLoad: 15000,      // max wait for a profile page to load
+    settle: 500,          // extra wait once the page looks ready
+    poll: 500,            // how often to re-check while waiting for the page or a button
+    buttonTries: 20,      // tries to find the Follow/Following button (x poll = 10 s)
+    dialogPoll: 300, dialogTries: 10,   // waiting for the confirm/Unfollow option (3 s)
+    verifyPoll: 300, verifyTries: 10,   // checking the button changed back to Follow (3 s)
+    gapMin: 500, gapMax: 1000,          // pause between profiles, random in this range
+  };
+  // Written to the list when an account is followed again: back to "following", and marked keep so it is not picked again.
+  const FOLLOWED = () => ({ status: 'following', follow_check: 'following', action: 'follow' });
   const send = (msg) => new Promise((res) => { try { chrome.runtime.sendMessage(msg, (r) => res(chrome.runtime.lastError ? null : r)); } catch { res(null); } });
 
   // ---------- profile scraping (X "xds" layout, Dec 2026: no data-testid; old testids kept as fallback) ----------
@@ -38,12 +50,12 @@
     if (/Something went wrong|Try reloading|Rate limit/i.test(txt)) return 'error';
     return null;
   }
-  async function waitProfile(ms = 15000) {
+  async function waitProfile(ms = T.pageLoad) {
     for (let t = 0; t < ms; t += 500) {
       const s = pageState();
-      if (s && s !== 'error') { await sleep(500); return pageState() || s; }
+      if (s && s !== 'error') { await sleep(T.settle); return pageState() || s; }
       if (s === 'error' && t > 5000) return 'error';
-      await sleep(500);
+      await sleep(T.poll);
     }
     return 'not_loaded';
   }
@@ -98,6 +110,7 @@
     for (const x of headerButtons()) {
       const l = label(x);
       if (/^(Following|Unfollow)( @\w+)?$/i.test(l)) return { b: x, following: true };
+      if (/^(Pending|Cancel follow request)( @\w+)?$/i.test(l)) return { b: x, following: true, pending: true };
       if (/^Follow( back)?( @\w+)?$/i.test(l)) return { b: x, following: false };
     }
     return null;
@@ -135,24 +148,41 @@
     else if (state === 'active') {
       const p = scrape(id);
       if (mode === 'enrich') {
-        change = { ...p, account_state: 'active', enriched_at: new Date().toISOString() };
-        result = `enriched (${p.followers_count} followers)`; ok = true;
+        let f = null;
+        for (let i = 0; i < T.buttonTries && !f; i++) { f = followBtn(id); if (!f) await sleep(T.poll); }
+        const followCheck = f ? (f.following ? 'following' : 'not following') : '';
+        change = { ...p, account_state: 'active', enriched_at: new Date().toISOString(), follow_check: followCheck, ...(followCheck === 'not following' ? { status: 'not following' } : {}) };
+        result = followCheck === 'not following' ? 'no longer followed' : `enriched (${p.followers_count} followers)`; ok = true;
+      } else if (mode === 'follow') {
+        let f = null;
+        for (let i = 0; i < T.buttonTries && !f; i++) { f = followBtn(id); if (!f) await sleep(T.poll); }
+        change = { username: p.username, display_name: p.display_name };
+        if (!f) result = 'no follow button found. Saw: ' + buttonDump();
+        else if (f.following) { result = f.pending ? 'already requested' : 'already following'; Object.assign(change, FOLLOWED()); ok = true; }
+        else {
+          f.b.click();
+          let after = null;
+          for (let i = 0; i < T.verifyTries; i++) { await sleep(T.verifyPoll); after = followBtn(id); if (after && after.following) break; }
+          if (after && after.following) { result = after.pending ? 'requested' : 'followed again'; Object.assign(change, FOLLOWED()); ok = true; }
+          else result = 'unverified (button still says Follow)';
+        }
       } else {
         let f = null;
-        for (let i = 0; i < 20 && !f; i++) { f = followBtn(id); if (!f) await sleep(500); }
+        for (let i = 0; i < T.buttonTries && !f; i++) { f = followBtn(id); if (!f) await sleep(T.poll); }
         change = { username: p.username, display_name: p.display_name };
         if (!f) result = 'no follow button found. Saw: ' + buttonDump();
         else if (!f.following) { result = 'was not followed'; change.status = 'unfollowed'; ok = true; }
+        else if (f.pending) result = 'follow request pending, skipped';
         else if (dry) { result = `dry run (would click "${label(f.b)}")`; ok = true; }
         else {
           f.b.click();
           let c = null;
-          for (let i = 0; i < 10 && !c; i++) { await sleep(300); c = confirmBtn(f.b); }
+          for (let i = 0; i < T.dialogTries && !c; i++) { await sleep(T.dialogPoll); c = confirmBtn(f.b); }
           if (!c) result = 'no confirm dialog. Saw: ' + buttonDump();
           else {
             c.click();
             let after = null;
-            for (let i = 0; i < 10; i++) { await sleep(300); after = followBtn(id); if (after && !after.following) break; }
+            for (let i = 0; i < T.verifyTries; i++) { await sleep(T.verifyPoll); after = followBtn(id); if (after && !after.following) break; }
             if (after && !after.following) { result = 'unfollowed'; change.status = 'unfollowed'; ok = true; }
             else result = 'unverified (button still says Following)';
           }
@@ -176,11 +206,14 @@
     if (/Try again later|We restrict certain activity|Please wait a few minutes/i.test(txt)) return 'limited';
     if (/Sorry, this page isn.t available|Page not found/i.test(txt)) return 'not_found';
     if (location.pathname.startsWith('/accounts/login') || (/log in to see|Log in to continue|Log into Instagram/i.test(txt) && !igHeader())) return 'logged_out';
+    // Logged-out visitors still see the profile header and counts, but get "Log In" / "Sign Up" instead of Follow.
+    const ctl = [...document.querySelectorAll('a, button, [role="button"]')].map((x) => igLabel(x));
+    if (ctl.some((l) => /^Log In$/i.test(l)) && ctl.some((l) => /^Sign Up$/i.test(l)) && !ctl.some((l) => IG_BTN.test(l))) return 'logged_out';
     if (igHeader() && /followers/i.test(igHeader().innerText || '')) return 'active';
     return null;
   }
-  async function igWait(ms = 15000) {
-    for (let t = 0; t < ms; t += 500) { const s = igState(); if (s) { await sleep(700); return igState() || s; } await sleep(500); }
+  async function igWait(ms = T.pageLoad) {
+    for (let t = 0; t < ms; t += T.poll) { const s = igState(); if (s) { await sleep(T.settle); return igState() || s; } await sleep(T.poll); }
     return 'not_loaded';
   }
   const igNum = (s) => { s = (s || '').replace(/,/g, '').trim(); const m = /^([\d.]+)\s*([KMB])?$/i.exec(s); return m ? String(Math.round(parseFloat(m[1]) * ({ k: 1e3, m: 1e6, b: 1e9 }[(m[2] || '').toLowerCase()] || 1))) : ''; };
@@ -214,23 +247,39 @@
     else if (state !== 'active') { result = state; failed = true; }
     else if (mode === 'enrich') {
       const p = igScrape(id);
-      change = { ...p, account_state: 'active', enriched_at: new Date().toISOString() };
-      result = `enriched (${p.followers_count} followers)`; ok = true;
+      let f = null;
+      for (let i = 0; i < T.buttonTries && !f; i++) { f = igFollowBtn(); if (!f) await sleep(T.poll); }
+      const followCheck = f ? (f.following ? 'following' : 'not following') : '';
+      change = { ...p, account_state: 'active', enriched_at: new Date().toISOString(), follow_check: followCheck, ...(followCheck === 'not following' ? { status: 'not following' } : {}) };
+      result = followCheck === 'not following' ? 'no longer followed' : `enriched (${p.followers_count} followers)`; ok = true;
+    } else if (mode === 'follow') {
+      let f = null;
+      for (let i = 0; i < T.buttonTries && !f; i++) { f = igFollowBtn(); if (!f) await sleep(T.poll); }
+      if (!f) result = 'no follow button found';
+      else if (f.following) { result = /^Requested$/i.test(igLabel(f.b)) ? 'already requested' : 'already following'; change = FOLLOWED(); ok = true; }
+      else {
+        f.b.click();
+        let after = null;
+        for (let i = 0; i < T.verifyTries; i++) { await sleep(T.verifyPoll); if (igState() === 'limited') { limited = true; break; } after = igFollowBtn(); if (after && after.following) break; }
+        if (limited) { result = 'Instagram says try again later'; failed = true; }
+        else if (after && after.following) { result = /^Requested$/i.test(igLabel(after.b)) ? 'requested' : 'followed again'; change = FOLLOWED(); ok = true; }
+        else result = 'unverified (still says Follow)';
+      }
     } else {
       let f = null;
-      for (let i = 0; i < 20 && !f; i++) { f = igFollowBtn(); if (!f) await sleep(500); }
+      for (let i = 0; i < T.buttonTries && !f; i++) { f = igFollowBtn(); if (!f) await sleep(T.poll); }
       if (!f) result = 'no follow button found';
       else if (!f.following) { result = 'was not followed'; change = { status: 'unfollowed' }; ok = true; }
       else if (dry) { result = `dry run (would click "${igLabel(f.b)}")`; ok = true; }
       else {
         f.b.click();
         let c = null;
-        for (let i = 0; i < 12 && !c; i++) { await sleep(400); c = [...document.querySelectorAll('[role="dialog"] button, [role="dialog"] [role="button"]')].find((x) => /^Unfollow$/i.test(igLabel(x))); }
+        for (let i = 0; i < T.dialogTries && !c; i++) { await sleep(T.dialogPoll); c = [...document.querySelectorAll('[role="dialog"] button, [role="dialog"] [role="button"]')].find((x) => /^Unfollow$/i.test(igLabel(x))); }
         if (!c) result = 'no Unfollow option';
         else {
           c.click();
           let after = null;
-          for (let i = 0; i < 12; i++) { await sleep(400); if (igState() === 'limited') { limited = true; break; } after = igFollowBtn(); if (after && !after.following) break; }
+          for (let i = 0; i < T.verifyTries; i++) { await sleep(T.verifyPoll); if (igState() === 'limited') { limited = true; break; } after = igFollowBtn(); if (after && !after.following) break; }
           if (limited) { result = 'Instagram says try again later'; failed = true; }
           else if (after && !after.following) { result = 'unfollowed'; change = { status: 'unfollowed' }; ok = true; }
           else result = 'unverified (still says Following)';
@@ -246,8 +295,8 @@
   const isHere = (job) => (job.platform === 'ig'
     ? IG && location.pathname.replace(/\//g, '').toLowerCase() === String(job.id).toLowerCase()
     : !IG && (location.pathname.startsWith('/i/user/' + job.id) || sessionStorage.getItem('xbu-at') === job.id));
-  // Instagram limits much sooner than X: wait 20-40 s between unfollows, 4-8 s between look-ups.
-  const gap = (job) => (job.platform === 'ig' ? (job.mode === 'enrich' ? 4000 + Math.random() * 4000 : 20000 + Math.random() * 20000) : 500 + Math.random() * 500);
+  // Same pause for every platform and mode (see T at the top).
+  const gap = () => T.gapMin + Math.random() * (T.gapMax - T.gapMin);
   (async () => {
     let r = await send({ type: 'next' });
     if (!r || r.role !== 'worker') return;                    // a normal tab: leave it alone
@@ -260,12 +309,12 @@
         badge('Log in to Instagram in this browser, then press Resume in the side panel.'); return;
       }
       if (!isHere(job)) { if (!IG) sessionStorage.setItem('xbu-at', job.id); location.href = urlFor(job); return; }
-      badge(`${job.mode === 'enrich' ? 'looking up' : job.dry ? 'practice run' : 'unfollowing'} ${job.u ? '@' + job.u : job.id} · ${r.n + 1}/${r.total}`);
+      badge(`${job.mode === 'enrich' ? 'looking up' : job.mode === 'follow' ? 'following again' : job.dry ? 'practice run' : 'unfollowing'} ${job.u ? '@' + job.u : job.id} · ${r.n + 1}/${r.total}`);
       const res = job.platform === 'ig' ? await runIgJob(job) : await runJob(job);
       if (!IG) sessionStorage.removeItem('xbu-at');
       await send({ type: 'done', ...res });
       if (res.limited) { badge(`${res.result}. Paused; press Resume in the side panel later.`); return; }
-      const wait = gap(job);
+      const wait = gap();
       badge(`${res.result} · next in ${Math.round(wait / 1000)} s`);
       await sleep(wait);
       r = await send({ type: 'next' });

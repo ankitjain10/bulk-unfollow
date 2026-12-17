@@ -136,3 +136,30 @@ details.lists summary { min-height: 44px; display: flex; align-items: center; fo
 .toast button { min-height: 44px; border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; cursor: pointer }
 .toast[hidden] { display: none }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }
+
+/* v3.2: saved lists with icon buttons, naming row, one-line dropdown options */
+details.lists summary { border-radius: 12px; padding: 0 4px }
+.lcard { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--border-soft); padding: 12px 0 }
+.lcard .ltext { flex: 1; min-width: 0; display: grid }
+.lcard .ltext b { overflow-wrap: anywhere }
+.lcard.on b::after { content: none }
+.lcard.naming { padding: 12px 0 14px }
+.lacts { display: flex; gap: 6px; align-items: center; flex: none; margin-left: auto }
+.lask { color: var(--muted); margin-right: 2px }
+.ib { width: 44px; height: 44px; border-radius: 22px; border: 0; background: var(--neutral); color: var(--on-neutral); display: grid; place-items: center; cursor: pointer; flex: none }
+.ib.primary { background: var(--accent); color: var(--on-accent) }
+.ib.danger { background: var(--danger); color: var(--on-danger) }
+.ib:hover { filter: brightness(.95) }
+.namebox { display: flex; gap: 8px; align-items: center; width: 100% }
+.namebox input { flex: 1; min-width: 0; height: 48px; padding: 0 14px; border-radius: 12px; border: 1.5px solid var(--border); background: var(--bg); color: var(--text) }
+.menu { width: max-content; max-width: min(92vw, 460px) }
+.opt { white-space: nowrap }
+.opt .ol { overflow: hidden; text-overflow: ellipsis }
+/* keep every screen inside the panel width: grid column never grows past it, header contents may shrink */
+.pb { grid-template-columns: minmax(0, 1fr) }
+.rh, .rh * { min-width: 0 }
+/* Re-follow list: one checkbox per account */
+.q.ref { cursor: pointer; min-height: 44px }
+.q.ref input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--accent) }
+/* "See them" list: account names open the profile */
+.q .who b a { color: inherit; text-decoration: none } .q .who b a:hover, .q .who b a:focus-visible { text-decoration: underline }

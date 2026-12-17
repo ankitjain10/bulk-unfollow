@@ -91,6 +91,7 @@ const cleanBio = (b) => (b || '').replace(/\s*(Follows you\s*)?(Followed by .*|N
 // Always-kept reason, or '' if the account can be offered for unfollowing. Mutuals are never always-kept:
 // they have their own group.
 function keptReason(r) {
+  if ((r.protect || '').toLowerCase() === 'no') return '';                // the user switched protection off on the "See them" screen
   if ((r.close_friend || '') === 'yes') return 'Close friend';             // Instagram close friends list
   if ((r.follows_you || '') === 'yes') return '';
   if ((+r.total_interactions || 0) >= INTERACT_KEEP) return 'You interact with this account';

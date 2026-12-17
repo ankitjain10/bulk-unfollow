@@ -33,6 +33,7 @@ Then, in the Bulk Unfollow panel:
 4. **Review:** see every account before anything happens. Tap the person icon on anyone you'd like to keep.
 5. **Unfollow:** tick **Practice run** the first time to see it work without unfollowing anyone. Then press **Unfollow**. You can pause, save and continue later at any time.
 6. **Report:** when it's done, you get a summary of what was unfollowed, plus a file you can keep.
+7. **Changed your mind?** Press **Undo** on the report, or open **Re-follow** on the Pick screen to follow accounts again. **Check all** finds anyone you no longer follow, whatever unfollowed them.
 
 The [guide](https://ankitjain10.github.io/bulk-unfollow/) walks through each step with pictures and a practice panel.
 
@@ -40,7 +41,8 @@ The [guide](https://ankitjain10.github.io/bulk-unfollow/) walks through each ste
 
 - **Your data stays on your computer.** Your download is opened inside Chrome. Nothing is uploaded, there is no account to create, and no AI service is involved.
 - **Nothing happens without you.** Every account is shown to you before it's unfollowed, and there's a practice mode.
-- **The people who matter are protected.** People you talk to, Instagram close friends and small personal accounts are kept automatically. Mutual follows are only included if you choose them.
+- **The people who matter are protected.** People you talk to, Instagram close friends and small personal accounts are kept automatically; **See them** shows who, and lets you switch protection off for anyone. Mutual follows are only included if you choose them.
+- **Mistakes can be undone.** Re-follow puts accounts back with one press.
 - **It goes slowly on purpose.** It unfollows one account at a time and stops by itself if X or Instagram starts pushing back.
 - **Easy to read.** It follows the latest design guidelines: large text with a size control, big buttons, and light and dark themes.
 
@@ -81,7 +83,7 @@ Cut a following list of about 900 accounts down to the people and topics that ma
 | Avoiding AI | Categories come from plain keyword rules that anyone can read and change |
 | Not everyone has developer tools installed | Everything, including reading the data file, happens inside the extension |
 | X redesigned its website midway, which broke the first version | The extension now finds buttons by their visible text, and double-checks it's on the right profile before every click |
-| Platforms limit how fast you can unfollow | One account at a time, with pauses; it stops by itself if pages stop loading or Instagram says "Try again later", and never restarts on its own |
+| Platforms limit how fast you can unfollow | One account at a time, with a short pause between each; it stops by itself if pages stop loading or Instagram says "Try again later", and never restarts on its own |
 | Opening a second tab used to start a second unfollow run | A single background coordinator now makes sure only one tab ever unfollows |
 | Some accounts can't be opened in some countries | They're detected and skipped, so a run never gets stuck |
 | Keyword sorting will sometimes get it wrong | You always review before anything happens, and mutual follows are never included unless you choose them |
@@ -126,7 +128,7 @@ Keyword sorting is simple and will sometimes put an account in the wrong group. 
 <summary><b>Known limits</b></summary>
 
 - **Instagram is in beta.** Reading Instagram's data file is tested; looking up profiles and unfollowing on instagram.com hasn't been tested on the live site yet. Start with a practice run.
-- Instagram is stricter than X, so it waits 20–40 seconds between Instagram unfollows.
+- Both platforms use the same pace: about half a second to a second between accounts. Instagram tends to say "Try again later" sooner than X; the queue then pauses until you press Resume, so work in smaller batches there.
 - "Inactive for a year or more" stays empty for now.
 - Neither platform publishes its limits, so the pacing is a cautious guess. Spread large clean-ups over a few days.
 

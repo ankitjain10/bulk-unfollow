@@ -137,7 +137,7 @@ The same extension now handles Instagram. The platform is chosen in the panel he
 
 - **Import:** Instagram's own data download in JSON format. Followed accounts, followers, close friends, blocked and restricted accounts come from `connections/followers_and_following/`; likes and comments per account come from `your_instagram_activity/`. Meta's exports encode emoji and accents incorrectly, so the importer repairs them.
 - **Always kept:** close friends, accounts whose posts you liked or commented on three or more times, and small personal accounts. Mutuals stay a separate group.
-- **Pacing:** Instagram limits unfollowing sooner than X, so the worker waits 20–40 seconds between unfollows and pauses immediately on "Try again later" or when the browser is not logged in.
+- **Pacing:** the same timings as X (about 0.5–1 seconds between accounts, set in one place). Instagram limits unfollowing sooner than X, so the worker pauses immediately on "Try again later" or when the browser is not logged in.
 - **Status:** the import is tested on a real download; the live unfollow steps on instagram.com still need testing, hence "beta".
 
 ## What's next

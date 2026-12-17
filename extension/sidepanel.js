@@ -39,6 +39,10 @@ const SVG = {
   pause: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
   play: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M7 5v14l12-7z"/></svg>',
   check: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg>',
+  sliders: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>',
+  pencil: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  close: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
   sun: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
   moon: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
   auto: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>',
@@ -94,6 +98,7 @@ async function updateCSV(changes) {                    // {account_id: {col: val
 let handle = null, table = null, rows = [], byId = {}, CAT = {}, KEPT = {};
 let Q = { items: [], running: false, idle: true, total: 0, n: 0, msg: '', pausedBy: '', reportRunId: 0 }, DONE = [];
 let ui = { theme: 'auto', size: '16', platform: 'x', view: 'pick', sort: 'followers', dry: false, p: {}, savedReports: [] };
+let refOff = new Set();   // Re-follow screen: accounts the user unticked
 let importing = null, search = '', openMenu = null, editing = null, naming = null, confirmDel = null, confirmDiscard = false, history = [], needPerm = false;
 const PS = () => (ui.p[ui.platform] ||= { picks: [], lists: [], kept: [], reviewCat: '' });
 const saveUi = () => chrome.storage.local.set({ xbuUi: ui });
@@ -105,6 +110,11 @@ function setTable(t) {
 const queued = () => new Set(Q.items.map((x) => x.id));
 const gone = (r) => ['unfollowed', 'not following'].includes(norm(r.status));
 const eligible = (r, qs) => !gone(r) && !['follow', 'withheld'].includes(norm(r.action)) && !qs.has(r.account_id) && !KEPT[r.account_id];
+// Accounts that can be followed again: marked unfollowed / no longer followed, and the profile still exists.
+const lostRows = () => rows.filter((r) => gone(r) && !['suspended', 'not_found', 'withheld'].includes(norm(r.account_state)) && norm(r.action) !== 'withheld');
+const checkRows = (qs) => rows.filter((r) => !gone(r) && norm(r.action) !== 'withheld' && !['suspended', 'not_found', 'withheld'].includes(norm(r.account_state)) && !qs.has(r.account_id));
+const followJob = (id, u, cat) => ({ id, u, cat: cat || 'follow again', mode: 'follow', platform: ui.platform });
+const jobLabel = (x) => (x.mode === 'enrich' ? 'look up' : x.mode === 'follow' ? 'follow again' : x.cat);
 function counts() {
   const qs = queued(), c = {};
   for (const r of rows) if (eligible(r, qs)) { const k = CAT[r.account_id].cat; c[k] = (c[k] || 0) + 1; }
@@ -160,7 +170,7 @@ async function load() {
   // settings saved by older versions: v2 used sort names like 'followers_desc' and 'name_asc'
   ui.sort = { followers_desc: 'followers', followers_asc: 'fewest', name_asc: 'az', name_desc: 'za' }[ui.sort] || ui.sort;
   if (!SORTS.some((x) => x[0] === ui.sort)) ui.sort = 'followers';
-  if (!['pick', 'review', 'queue'].includes(ui.view)) ui.view = 'pick';
+  if (!['pick', 'review', 'queue', 'refollow', 'kept'].includes(ui.view)) ui.view = 'pick';
   if (!PLATFORMS[ui.platform]) ui.platform = 'x';
   Q = { ...Q, ...(s.xbuQ || {}) }; DONE = s.xbuDone || [];
   applyPrefs();
@@ -200,6 +210,8 @@ function render() {
   if (!connected) app.innerHTML = startView();
   else if (ui.view === 'review') app.innerHTML = reviewView();
   else if (ui.view === 'queue') app.innerHTML = queueView();
+  else if (ui.view === 'refollow') app.innerHTML = refollowView();
+  else if (ui.view === 'kept') app.innerHTML = keptView();
   else app.innerHTML = pickView();
   wire();
   const nb = document.querySelector('[data-body]');
@@ -347,8 +359,10 @@ function pickView() {
   const edit = ps.lists.find((l) => l.id === editing);
   let h = `<div class="pb" data-body="pick">`;
   if (edit) h += `<div class="editing" role="status"><span>Editing <b>${esc(edit.name)}</b>: change your picks, then save.</span><button class="btn neutral" id="b-editcancel">Cancel</button><button class="btn primary" id="b-editsave">Save changes</button></div>`;
-  h += `<div class="status" role="status"><span class="grow"><b>${alwaysKept}</b> accounts are always kept: ${ui.platform === 'ig' ? 'close friends, accounts whose posts you often like or comment on,' : 'people you interact with'} and small personal accounts.${keptByYou ? ` <b>${keptByYou}</b> more you chose to keep.` : ''}</span></div>`;
+  h += `<div class="status" role="status"><span class="grow"><b>${alwaysKept}</b> accounts are always kept: ${ui.platform === 'ig' ? 'close friends, accounts whose posts you often like or comment on,' : 'people you interact with'} and small personal accounts.${keptByYou ? ` <b>${keptByYou}</b> more you chose to keep.` : ''}</span><button class="btn secondary" data-view="kept">See them</button></div>`;
   if (notEnriched) h += `<div class="status warn"><span class="grow"><b>${notEnriched}</b> accounts have no name or bio yet, so most are in Unsorted.</span><button class="btn secondary" id="b-enrich">Look them up</button></div>`;
+  const lostN = lostRows().filter((r) => !qs.has(r.account_id)).length;
+  h += `<div class="status"><span class="grow">${lostN ? `<b>${lostN}</b> ${lostN === 1 ? 'account' : 'accounts'} you no longer follow.` : 'Unfollowed someone by mistake?'}</span><button class="btn secondary" data-view="refollow">Re-follow</button></div>`;
   h += listsBox();
   for (const [g, desc, cats] of TAXONOMY) {
     const gsum = cats.reduce((t, k) => t + (c[k] || 0), 0);
@@ -369,20 +383,23 @@ function listsBox() {
   if (!ps.lists.length && naming !== 'new') return '';
   const c = counts(), same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
   let h = `<details class="lists" ${naming || editing || confirmDel ? 'open' : ''}><summary>Saved lists (${ps.lists.length})</summary>`;
-  if (naming === 'new') h += nameBox('new', '');
+  if (naming === 'new') h += `<div class="lcard naming">${nameBox('new', '')}</div>`;
   for (const l of ps.lists) {
     const n = [...expand(l.items)].reduce((t, k) => t + (c[k] || 0), 0);
-    if (naming === l.id) { h += `<div class="lcard">${nameBox(l.id, l.name)}</div>`; continue; }
-    h += `<div class="lcard ${same(l.items, ps.picks) ? 'on' : ''}"><b>${esc(l.name)}</b><span class="note">${describe(l.items)} · ${n} accounts</span><div class="lacts">`;
+    if (naming === l.id) { h += `<div class="lcard naming">${nameBox(l.id, l.name)}</div>`; continue; }
+    const inUse = same(l.items, ps.picks);
+    h += `<div class="lcard ${inUse ? 'on' : ''}"><div class="ltext"><b>${esc(l.name)}</b><span class="note">${describe(l.items)} · ${n} accounts${inUse ? ' · in use' : ''}</span></div><div class="lacts">`;
     h += confirmDel === l.id
-      ? `<span>Delete this list?</span><button class="btn danger" data-ldel2="${l.id}">Delete</button><button class="btn neutral" data-lkeep="${l.id}">Keep it</button>`
-      : `<button class="btn primary" data-lapply="${l.id}" aria-label="Apply ${esc(l.name)}">Apply</button><button class="btn secondary" data-ledit="${l.id}" aria-label="Edit ${esc(l.name)}">Edit</button>
-         <button class="btn neutral" data-lren="${l.id}" aria-label="Rename ${esc(l.name)}">Rename</button><button class="btn neutral" data-ldel="${l.id}" aria-label="Delete ${esc(l.name)}">Delete</button>`;
+      ? `<span class="lask">Delete?</span><button class="ib" data-lkeep="${l.id}" aria-label="Keep ${esc(l.name)}" title="Keep">${SVG.close}</button><button class="ib danger" data-ldel2="${l.id}" aria-label="Delete ${esc(l.name)} now" title="Delete">${SVG.trash}</button>`
+      : `<button class="ib primary" data-lapply="${l.id}" aria-label="Apply ${esc(l.name)}" title="Apply">${SVG.check}</button>
+         <button class="ib" data-ledit="${l.id}" aria-label="Edit the picks in ${esc(l.name)}" title="Edit picks">${SVG.sliders}</button>
+         <button class="ib" data-lren="${l.id}" aria-label="Rename ${esc(l.name)}" title="Rename">${SVG.pencil}</button>
+         <button class="ib" data-ldel="${l.id}" aria-label="Delete ${esc(l.name)}" title="Delete">${SVG.trash}</button>`;
     h += `</div></div>`;
   }
   return h + `</details>`;
 }
-const nameBox = (id, v) => `<div class="namebox"><input id="nm" maxlength="40" value="${esc(v)}" aria-label="List name" placeholder="e.g. Less news and memes"><button class="btn primary" data-nameok="${id}">Save</button><button class="btn neutral" id="b-namecancel">Cancel</button></div>`;
+const nameBox = (id, v) => `<div class="namebox"><input id="nm" maxlength="40" value="${esc(v)}" aria-label="List name" placeholder="Name this list, e.g. Less news"><button class="ib" id="b-namecancel" aria-label="Cancel" title="Cancel">${SVG.close}</button><button class="ib primary" data-nameok="${id}" aria-label="Save list" title="Save">${SVG.check}</button></div>`;
 function setPicks(next) { const ps = PS(); history.push([...ps.picks]); if (history.length > 50) history.shift(); ps.picks = next; saveUi(); render(); }
 
 // ---------- Review ----------
@@ -436,9 +453,11 @@ async function queueShown() {
     if (Object.keys(ch).length) await updateCSV(ch);
   } catch (e) { toast('Could not save to your list: ' + e.message); return; }
   ps.kept = ps.kept.filter((id) => !keep.some((r) => r.account_id === id)); saveUi();
-  if (add.length) await send({ type: 'enqueue', items: add.map((r) => ({ id: r.account_id, u: r.username, cat: CAT[r.account_id].cat, mode: 'unfollow', dry: ui.dry, platform: ui.platform })) });
+  let res = null;
+  if (add.length) res = await send({ type: 'enqueue', items: add.map((r) => ({ id: r.account_id, u: r.username, cat: CAT[r.account_id].cat, mode: 'unfollow', dry: ui.dry, platform: ui.platform })) });
   search = '';
-  toast(add.length ? `${plural(add.length, 'account', 'accounts')} added to the queue${keep.length ? `, ${keep.length} kept` : ''}` : `${plural(keep.length, 'account', 'accounts')} kept`);
+  toast(res && res.paused ? `${plural(add.length, 'account', 'accounts')} added. The queue is paused; press Resume on the Queue tab to start.`
+    : add.length ? `${plural(add.length, 'account', 'accounts')} added to the queue${keep.length ? `, ${keep.length} kept` : ''}` : `${plural(keep.length, 'account', 'accounts')} kept`);
   render();
 }
 
@@ -459,7 +478,7 @@ function queueView() {
       <div class="stats"><div class="stat"><b>${Q.n}</b><span>done so far</span></div><div class="stat"><b>${Q.items.length}</b><span>still waiting</span></div></div>
       <p class="note">Nothing restarts on its own. Come back whenever you like${Q.pausedBy === 'limits' ? ', ideally after 15 minutes or tomorrow,' : ''} and press Resume. The queue is kept even if you close Chrome.</p>`;
   } else {
-    h += `<div class="status" role="status" aria-live="polite"><span class="grow"><b>${dry ? 'Practice run' : 'Unfollowing'}:</b> ${Q.n} of ${Q.total} done</span><button class="btn neutral" id="b-showtab">Show tab</button></div>
+    h += `<div class="status" role="status" aria-live="polite"><span class="grow"><b>${dry ? 'Practice run' : { follow: 'Following again', enrich: 'Looking up' }[Q.items[0].mode] || 'Unfollowing'}:</b> ${Q.n} of ${Q.total} done</span><button class="btn neutral" id="b-showtab">Show tab</button></div>
       <div class="meter" aria-hidden="true"><i style="width:${pct}%"></i></div>`;
   }
   h += `<div>`;
@@ -467,7 +486,7 @@ function queueView() {
     const r = byId[x.id] || { username: x.u, account_id: x.id };
     const name = r.display_name || (r.username ? '@' + r.username : 'Account ' + x.id);
     const now = i === 0 && Q.running && !Q.idle;
-    h += `<div class="q"><span class="who"><b>${esc(name)}</b><span>${esc(x.mode === 'enrich' ? 'look up' : x.cat)}${x.dry ? ' · practice' : ''}${(x.platform || 'x') !== ui.platform ? ' · ' + PLATFORMS[x.platform || 'x'].name : ''}</span></span>
+    h += `<div class="q"><span class="who"><b>${esc(name)}</b><span>${esc(jobLabel(x))}${x.dry ? ' · practice' : ''}${(x.platform || 'x') !== ui.platform ? ' · ' + PLATFORMS[x.platform || 'x'].name : ''}</span></span>
       ${now ? '<span class="res-wait">Working…</span>' : `<span class="res-wait">Waiting</span><button class="iconbtn" data-qrm="${esc(x.id)}" aria-label="Remove ${esc(name)} from the queue">✕</button>`}</div>`;
   });
   if (Q.items.length > 200) h += `<p class="note" style="padding:10px 0">… and ${Q.items.length - 200} more</p>`;
@@ -483,6 +502,57 @@ function queueView() {
   }
   return h + `</div>`;
 }
+// ---------- Always kept ("See them") ----------
+// Why an account is protected, ignoring a "protect = no" override, so switched-off accounts stay listed.
+const baseReason = (r) => (norm(r.action) === 'follow' ? 'Kept by you' : keptReason({ ...r, protect: '' }));
+function keptView() {
+  const groups = [['Close friend', 'On your Close Friends list'], ['You interact with this account', ui.platform === 'ig' ? 'You liked or commented on their posts 3 or more times' : 'You replied to, mentioned, reposted or messaged them 3 or more times'],
+    ['Small personal account', 'Not verified, 300 followers or fewer'], ['Kept by you', 'You marked them keep in Review']];
+  const list = rows.filter((r) => !gone(r) && baseReason(r));
+  const off = list.filter((r) => norm(r.protect) === 'no' && norm(r.action) !== 'follow').length;
+  let h = `<div class="pb" data-body="kept"><p><b>Always kept</b></p>
+    <p class="note">These accounts are never picked for unfollowing. Switch one off to put it back in its category${off ? ` (<b>${off}</b> switched off)` : ''}.</p>`;
+  for (const [reason, desc] of groups) {
+    const g = list.filter((r) => baseReason(r) === reason).sort((a, b) => (+b.total_interactions || 0) - (+a.total_interactions || 0));
+    if (!g.length) continue;
+    h += `<section class="grp"><div class="grp-h"><b>${esc(reason === 'You interact with this account' ? 'You interact with them' : reason)} <small>${esc(desc)} · ${g.length}</small></b></div>`;
+    for (const r of g) {
+      const id = r.account_id, name = r.display_name || (r.username ? '@' + r.username : 'Account ' + id);
+      const on = reason === 'Kept by you' ? true : norm(r.protect) !== 'no';
+      const n = +r.total_interactions || 0, cat = CAT[id] ? CAT[id].cat : '';
+      const sub = [r.username && r.display_name ? '@' + r.username : '', reason === 'You interact with this account' ? plural(n, 'interaction', 'interactions') : '', !on && cat ? 'back in ' + cat : ''].filter(Boolean).join(' · ');
+      h += `<div class="q"><span class="who"><b><a href="${esc(PL().href(r))}" target="_blank" rel="noopener">${esc(name)}</a></b><span>${esc(sub)}</span></span>
+        <label class="allsw"><input type="checkbox" role="switch" data-protect="${esc(id)}" ${on ? 'checked' : ''} aria-label="Protect ${esc(name)}"></label></div>`;
+    }
+    h += `</section>`;
+  }
+  if (!list.length) h += `<div class="empty"><p><b>No accounts are protected</b></p></div>`;
+  return h + `</div><div class="tray"><button class="btn primary block" data-view="pick">Back to Pick</button></div>`;
+}
+
+// ---------- Re-follow ----------
+function refollowView() {
+  const qs = queued(), list = lostRows().filter((r) => !qs.has(r.account_id));
+  const sel = list.filter((r) => !refOff.has(r.account_id)), inQ = Q.items.filter((x) => x.mode === 'follow').length;
+  const checkN = checkRows(qs).length, mins = Math.max(1, Math.round(checkN * 2.5 / 60));
+  let h = `<div class="pb" data-body="refollow"><p><b>Follow accounts again</b></p>`;
+  if (inQ) h += `<div class="status" role="status"><span class="grow"><b>${inQ}</b> already waiting in the queue to be followed again.</span><button class="btn neutral" data-view="queue">Open queue</button></div>`;
+  if (list.length) {
+    h += `<p class="note">These accounts are marked as unfollowed or no longer followed in your list. Untick anyone you don't want back. Private accounts get a follow request.</p>
+      <label class="allsw"><input type="checkbox" role="switch" id="ref-all" ${sel.length === list.length ? 'checked' : ''}> Select all (${list.length})</label><div>`;
+    for (const r of list.slice(0, 1000)) {
+      const id = r.account_id, name = r.display_name || (r.username ? '@' + r.username : 'Account ' + id);
+      const why = norm(r.status) === 'unfollowed' ? 'unfollowed with Bulk Unfollow' : 'no longer followed';
+      h += `<label class="q ref"><input type="checkbox" data-ref="${esc(id)}" ${refOff.has(id) ? '' : 'checked'}><span class="who"><b>${esc(name)}</b><span>${r.username && r.display_name ? '@' + esc(r.username) + ' · ' : ''}${esc(why)}</span></span></label>`;
+    }
+    h += `</div>`;
+  } else h += `<div class="empty"><p><b>No one to follow again yet</b></p><p>Your list has no accounts marked as unfollowed or no longer followed.</p></div>`;
+  h += `<div class="status warn"><span class="grow"><b>Missing someone?</b> Check all ${checkN} accounts to find who you no longer follow. About ${mins} min; nothing is unfollowed.</span><button class="btn secondary" id="b-checkall" ${checkN ? '' : 'disabled'}>Check all</button></div></div>`;
+  h += `<div class="tray"><button class="btn primary block" id="b-refollow" ${sel.length ? '' : 'disabled'}>Follow ${sel.length} again</button>
+    <button class="btn neutral block" data-view="pick">Back</button></div>`;
+  return h;
+}
+
 function runResults() { return DONE.filter((d) => d.runId === Q.reportRunId); }
 function reportStats() {
   const res = runResults();
@@ -490,14 +560,18 @@ function reportStats() {
   const unf = res.filter((d) => d.result === 'unfollowed'), was = res.filter((d) => d.result === 'was not followed');
   const practice = res.filter((d) => d.dry && d.ok), failed = res.filter((d) => !d.ok);
   const byCat = {}; for (const d of unf) byCat[d.cat] = (byCat[d.cat] || 0) + 1;
-  return { res, enrichOnly, unf, was, practice, failed, byCat };
+  const followOnly = res.length > 0 && res.every((d) => d.mode === 'follow');
+  const back = res.filter((d) => d.mode === 'follow' && d.ok);
+  const requested = back.filter((d) => /requested/.test(d.result));
+  return { res, enrichOnly, unf, was, practice, failed, byCat, followOnly, back, requested };
 }
 function reportView() {
   const s = reportStats(), secs = Math.max(0, Math.round(((Q.finishedAt || Date.now()) - (Q.startedAt || Date.now())) / 1000));
   const took = secs >= 60 ? `${Math.floor(secs / 60)} min ${secs % 60} s` : `${secs} s`;
   const saved = (ui.savedReports || []).find((x) => x.runId === Q.reportRunId);
-  let h = `<div class="pb" data-body="report"><p><b>${s.enrichOnly ? 'Look-up finished.' : 'All done.'}</b> Here's what happened.</p>`;
-  if (s.enrichOnly) h += `<div class="stats"><div class="stat"><b>${s.res.length - s.failed.length}</b><span>profiles updated</span></div><div class="stat"><b>${s.failed.length}</b><span>could not open</span></div></div>`;
+  let h = `<div class="pb" data-body="report"><p><b>${s.enrichOnly ? 'Look-up finished.' : s.followOnly ? 'Re-follow finished.' : 'All done.'}</b> Here's what happened.</p>`;
+  if (s.followOnly) h += `<div class="stats"><div class="stat"><b>${s.back.length - s.requested.length}</b><span>following again</span></div>${s.requested.length ? `<div class="stat"><b>${s.requested.length}</b><span>requested (private)</span></div>` : ''}<div class="stat"><b>${s.failed.length}</b><span>could not follow</span></div></div>`;
+  else if (s.enrichOnly) h += `<div class="stats"><div class="stat"><b>${s.res.length - s.failed.length}</b><span>profiles updated</span></div><div class="stat"><b>${s.res.filter((d) => d.result === 'no longer followed').length}</b><span>you no longer follow</span></div><div class="stat"><b>${s.failed.length}</b><span>could not open</span></div></div>`;
   else h += `<div class="stats"><div class="stat"><b>${s.unf.length}</b><span>unfollowed</span></div><div class="stat"><b>${s.was.length}</b><span>already not following</span></div>
       ${s.practice.length ? `<div class="stat"><b>${s.practice.length}</b><span>practice only</span></div>` : ''}<div class="stat"><b>${s.failed.length}</b><span>could not open</span></div></div>
       <div class="bycat" aria-label="Unfollowed by category">${Object.entries(s.byCat).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<div><span>${esc(k)}</span><b>${n}</b></div>`).join('')}<div><span>Time taken</span><b>${took}</b></div></div>`;
@@ -509,7 +583,8 @@ function reportView() {
     return `<div class="q"><span class="who"><b>${esc(r.display_name || (d.u ? '@' + d.u : d.id))}</b><span>${esc(d.cat || '')}</span></span><span class="${d.ok ? 'res-ok' : 'res-bad'}">${d.ok ? SVG.check : '⚠'} ${esc(d.result)}</span></div>`; }).join('')}</details></div>`;
   h += `<div class="tray">${saved ? '' : `<button class="btn secondary block" id="b-savereport">${SVG.save} Save report</button>`}
     ${saved || s.failed.length ? `<div class="row2">${saved ? `<button class="btn secondary" id="b-reportdir">Change report folder</button>` : ''}${s.failed.length ? `<button class="btn neutral" id="b-retry">Retry ${s.failed.length} failed</button>` : ''}</div>` : ''}
-    <button class="btn primary block" id="b-done">${s.enrichOnly ? 'Pick categories' : 'Pick more categories'}</button></div>`;
+    ${s.unf.length ? `<button class="btn neutral block" id="b-undorun">${SVG.undo} Undo: follow these ${s.unf.length} again</button>` : ''}
+    <button class="btn primary block" id="b-done">${s.enrichOnly || s.followOnly ? 'Pick categories' : 'Pick more categories'}</button></div>`;
   return h;
 }
 function reportCSV() {
@@ -576,8 +651,9 @@ function wire() {
   }));
   on('b-undo', () => { const prev = history.pop(); if (prev) { PS().picks = prev; saveUi(); render(); } });
   on('b-toreview', () => { ui.view = 'review'; search = ''; lastScroll.review = 0; saveUi(); render(); });
-  on('b-enrich', () => { const qs = queued(); const ids = rows.filter((r) => !r.enriched_at && !gone(r) && norm(r.action) !== 'withheld' && !qs.has(r.account_id));
-    send({ type: 'enqueue', items: ids.map((r) => ({ id: r.account_id, u: r.username, cat: 'look up', mode: 'enrich', platform: ui.platform })) }); toast(`Looking up ${ids.length} profiles. See the Queue tab.`); });
+  on('b-enrich', async () => { const qs = queued(); const ids = rows.filter((r) => !r.enriched_at && !gone(r) && norm(r.action) !== 'withheld' && !qs.has(r.account_id));
+    const res = await send({ type: 'enqueue', items: ids.map((r) => ({ id: r.account_id, u: r.username, cat: 'look up', mode: 'enrich', platform: ui.platform })) });
+    toast(res && res.paused ? `Added ${ids.length} look-ups. Your queue is paused with ${res.waiting} accounts already waiting; open Queue to check them before pressing Resume.` : `Looking up ${ids.length} profiles. Nothing is unfollowed. See the Queue tab.`); });
   on('b-savelist', () => { naming = 'new'; render(); setTimeout(() => $('nm') && $('nm').focus(), 0); });
   on('b-namecancel', () => { naming = null; render(); });
   all('[data-nameok]', (b) => { const v = ($('nm').value || '').trim(); if (!v) { $('nm').focus(); return; }
@@ -628,6 +704,29 @@ function wire() {
   on('b-savereport', () => saveReport(false));
   on('b-reportdir', () => saveReport(true));
   on('b-retry', () => { const f = reportStats().failed; send({ type: 'enqueue', items: f.map((d) => ({ id: d.id, u: d.u, cat: d.cat, mode: d.mode, dry: d.dry, platform: d.platform || 'x' })) }); });
+  // always kept: protection switch (saved in the list file, so it follows the list)
+  document.querySelectorAll('[data-protect]').forEach((c) => (c.onchange = async () => {
+    const r = byId[c.dataset.protect]; if (!r) return;
+    const ch = norm(r.action) === 'follow' ? { action: c.checked ? 'follow' : '' } : { protect: c.checked ? '' : 'no' };
+    try { await updateCSV({ [r.account_id]: ch }); } catch (e) { toast('Could not save to your list: ' + e.message); }
+    const name = r.username ? '@' + r.username : r.display_name;
+    toast(c.checked ? `${name} is protected again` : `${name} is back in ${CAT[r.account_id].cat}`); render(); }));
+  // re-follow
+  document.querySelectorAll('[data-ref]').forEach((c) => (c.onchange = () => { const id = c.dataset.ref; if (c.checked) refOff.delete(id); else refOff.add(id); render(); }));
+  const ra = $('ref-all'); if (ra) ra.onchange = () => { refOff = ra.checked ? new Set() : new Set(lostRows().map((r) => r.account_id)); render(); };
+  on('b-refollow', async () => { const qs = queued(), list = lostRows().filter((r) => !qs.has(r.account_id) && !refOff.has(r.account_id));
+    if (!list.length) return;
+    const res = await send({ type: 'enqueue', items: list.map((r) => followJob(r.account_id, r.username, r.classification)) });
+    refOff = new Set(); ui.view = 'queue'; saveUi(); render();
+    toast(res && res.paused ? `${plural(list.length, 'account', 'accounts')} added. The queue is paused with ${res.waiting} waiting; press Resume to start.` : `Following ${plural(list.length, 'account', 'accounts')} again. See the Queue tab.`); });
+  on('b-checkall', async () => { const list = checkRows(queued());
+    const res = await send({ type: 'enqueue', items: list.map((r) => ({ id: r.account_id, u: r.username, cat: 'look up', mode: 'enrich', platform: ui.platform })) });
+    toast(res && res.paused ? `Added ${list.length} checks. The queue is paused with ${res.waiting} waiting; open Queue to check them before pressing Resume.` : `Checking ${list.length} profiles. Nothing is unfollowed. Anyone you no longer follow will show up here.`); });
+  on('b-undorun', async () => { const u = reportStats().unf.filter((d) => !d.dry);
+    if (!u.length) return;
+    const res = await send({ type: 'enqueue', items: u.map((d) => ({ ...followJob(d.id, d.u, d.cat), platform: d.platform || 'x' })) });
+    await send({ type: 'dismissReport' });
+    toast(res && res.paused ? `${plural(u.length, 'account', 'accounts')} added. The queue is paused; press Resume to start.` : `Following ${plural(u.length, 'account', 'accounts')} again.`); });
   on('b-done', async () => { await send({ type: 'dismissReport' }); ui.view = 'pick'; saveUi(); render(); });
 }
 document.addEventListener('click', (e) => { if (openMenu && !e.target.closest('.dd')) { openMenu = null; render(); } });

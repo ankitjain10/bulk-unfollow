@@ -59,10 +59,14 @@ chrome.tabs.onRemoved.addListener((tabId) => serial(async () => {
 const handlers = {
   async enqueue({ items }) {
     const q = await getQ();
+    // Never let new jobs silently restart a paused queue: accounts already waiting there (often unfollows)
+    // would run first. New jobs join the queue and wait for an explicit Resume.
+    const pausedWithWaiting = !q.running && q.items.length > 0;
     if (!q.items.length) Object.assign(q, { total: 0, n: 0, runId: Date.now(), startedAt: Date.now(), finishedAt: 0, reportRunId: 0 });
-    const have = new Set(q.items.map((x) => x.id));
-    const add = items.filter((x) => !have.has(x.id));
+    const have = new Set(q.items.map((x) => `${x.platform || 'x'}:${x.id}`));
+    const add = items.filter((x) => !have.has(`${x.platform || 'x'}:${x.id}`));
     q.items.push(...add); q.total += add.length;
+    if (pausedWithWaiting) { await setQ(q); return { added: add.length, paused: true, waiting: q.items.length - add.length }; }
     Object.assign(q, { running: true, fails: 0, msg: '', pausedBy: '' });
     const t = await workerTab();
     if (q.idle || !t) await kick(q);

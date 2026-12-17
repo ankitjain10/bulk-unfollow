@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Bulk Unfollow",
-  "version": "3.1",
+  "version": "3.2",
   "description": "Take back your feed. Unfollow hundreds of X and Instagram accounts by category in a few clicks. Your data stays on your computer.",
   "icons": {
     "16": "icons/icon-16.png",
