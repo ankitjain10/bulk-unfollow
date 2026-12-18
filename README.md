@@ -22,8 +22,8 @@ The first time, the panel shows a short **Before you start** note that you need 
 ## How to use it
 
 **Before you begin, ask X or Instagram for a copy of your data.** It's free and usually arrives within a day.
-- **X:** on x.com, open **Settings and privacy → Your account → Download an archive of your data**. [▶️ Watch how (31s)](docs/x-download.mp4)
-- **Instagram:** open **Settings → Accounts Center → Your information and permissions → Export your information**, choose **Followers and following**, and pick the **JSON** format. [▶️ Watch how (52s)](docs/instagram-download.mp4)
+- **X:** on x.com, open **Settings and privacy → Your account → Download an archive of your data**. [▶️ Watch how (31s)](https://youtu.be/Ir4jTd3_YeI)
+- **Instagram:** open **Settings → Accounts Center → Your information and permissions → Export your information**, choose **Followers and following**, and pick the **JSON** format. [▶️ Watch how (52s)](https://youtu.be/r4JI19VrjlE)
 
 Then, in the Bulk Unfollow panel:
 
